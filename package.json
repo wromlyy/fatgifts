@@ -1,0 +1,22 @@
+{
+  "name": "fortune-wheel",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Telegram Mini App «Колесо Фортуны»: Stars-платежи, автовывод подарков юзерботом, антифарм, админ-панель",
+  "packageManager": "pnpm@9.12.3",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "build": "pnpm --filter @fw/shared build && pnpm --filter @fw/webapp build && pnpm --filter @fw/admin build && pnpm --filter @fw/api build",
+    "build:shared": "pnpm --filter @fw/shared build",
+    "dev:api": "pnpm --filter @fw/api dev",
+    "dev:webapp": "pnpm --filter @fw/webapp dev",
+    "dev:admin": "pnpm --filter @fw/admin dev",
+    "typecheck": "node scripts/typecheck.mjs",
+    "test": "node scripts/typecheck.mjs --quiet && node --test packages/shared/test/*.test.mjs",
+    "test:api": "node --test apps/api/test/*.test.mjs",
+    "check": "node scripts/typecheck.mjs && node --test packages/shared/test/*.test.mjs apps/api/test/*.test.mjs",
+    "db:switch": "node apps/api/scripts/switch-db-provider.mjs"
+  }
+}

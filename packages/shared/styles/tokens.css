@@ -1,0 +1,73 @@
+/*
+ * Дизайн-токены «Telegram» (ночная тема iOS, фирменный синий, Stars) (см. DESIGN.md). Используются webapp и admin;
+ * эти же переменные пробрасываются в tailwind.config. Цвета из админки
+ * (settings.theme → applyTheme) переопределяют --c-* во время работы.
+ */
+:root {
+  --c-bg: #000000;
+  --c-bg-raised: #1c1c1e;
+  --c-surface: #1c1c1e;
+  --c-text: #ffffff;
+  --c-text-muted: #98989f;
+  --c-gold: #4ea4ff;
+  --c-gold-deep: #1f74db;
+  --c-on-gold: #ffffff;
+  --c-ice: #5ac8fa;
+  --c-amber: #ffc93c;
+  --c-danger: #ff6961;
+  --c-success: #34c759;
+  --c-field-border: #48484a;
+
+  /* Стекло без размытия: мягкая заливка + тонкий светлый край. Размытие — только у .glass-blur. */
+  --glass-fill: #1c1c1e;
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-highlight: inset 0 0 0 0 transparent;
+  --glass-blur: blur(22px) saturate(150%);
+  --shadow-glass: none;
+  --glow-gold: 0 8px 24px rgba(31, 116, 219, 0.35);
+
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', Roboto, 'Segoe UI', sans-serif;
+  --font-text: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Roboto, 'Segoe UI', sans-serif;
+  --fs-12: 0.75rem;
+  --fs-14: 0.875rem;
+  --fs-16: 1rem;
+  --fs-20: 1.25rem;
+  --fs-24: 1.5rem;
+  --fs-32: 2rem;
+  --fs-44: 2.75rem;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-12: 48px;
+
+  --r-card: 16px;
+  --r-sheet: 22px;
+  --r-control: 12px;
+  --r-pill: 999px;
+
+  --dur-fast: 150ms;
+  --dur-base: 250ms;
+  --dur-slow: 600ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spin: cubic-bezier(0.12, 0.72, 0.08, 1);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-base: 120ms;
+    --dur-slow: 160ms;
+  }
+}
+
+/* Облегчённый режим (слабое устройство / низкий FPS): класс ставит JS. */
+:root.lite {
+  --glass-blur: none;
+  --glass-fill: #1c1c1e;
+}

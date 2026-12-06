@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.git
+.github
+.env
+.env.*
+!.env.example
+data
+*.db
+*.db-*
+*.md
+!apps/**/README.md
+docker-compose.yml

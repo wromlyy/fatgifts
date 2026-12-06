@@ -1,0 +1,79 @@
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { AppModule } from './app.module';
+import { features, loadEnv } from './config/env';
+import { JsonLogger } from './common/json-logger';
+import { LifecycleService } from './common/lifecycle.service';
+import { mountStatic } from './static';
+import express from 'express';
+
+async function bootstrap() {
+  const env = loadEnv();
+  const logger = new JsonLogger(env.LOG_LEVEL);
+
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger,
+    bufferLogs: true,
+    rawBody: true, // нужен для проверки подписи webhook и платёжных апдейтов
+  });
+  app.useLogger(logger);
+  // Bothost и большинство PaaS стоят за обратным прокси: доверяем первому хопу,
+  // чтобы req.ip был реальным IP клиента (важно для антифрода и rate-limit).
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.setGlobalPrefix('api', { exclude: ['health', 'bot/(.*)'] });
+  // Загрузка медиа из админки — сырым телом (image/*, video/mp4), остальное JSON до 1 МБ.
+  app.use('/api/admin/upload', express.raw({ type: ['image/*', 'video/mp4', 'video/webm'], limit: '20mb' }));
+  // Файл сессии юзербота (.session, SQLite) — сырым телом, любой content-type.
+  app.use('/api/admin/gift/session-file', express.raw({ type: () => true, limit: '5mb' }));
+  app.useBodyParser('json', { limit: '1mb' });
+
+  const { webappDir, adminDir } = mountStatic(app, env.DATA_DIR);
+
+  const lifecycle = app.get(LifecycleService);
+  let closing = false;
+  const shutdown = async (signal: string) => {
+    if (closing) return;
+    closing = true;
+    lifecycle.markShuttingDown(signal);
+    const forceTimer = setTimeout(() => {
+      logger.error({ msg: 'forced exit after shutdown timeout' }, undefined, 'Bootstrap');
+      process.exit(1);
+    }, env.SHUTDOWN_TIMEOUT_MS + 5_000);
+    forceTimer.unref();
+    // 1) Дожидаемся текущей критичной работы (например, отправки подарка).
+    const drained = await lifecycle.drain(env.SHUTDOWN_TIMEOUT_MS);
+    if (!drained) logger.warn({ msg: 'in-flight work did not finish before timeout' }, 'Bootstrap');
+    // 2) Закрываем модули (OnModuleDestroy/OnApplicationShutdown: юзербот, очереди, БД).
+    await app.close();
+    logger.log({ msg: 'shutdown complete', signal }, 'Bootstrap');
+    process.exit(0);
+  };
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('unhandledRejection', (reason) => {
+    logger.error({ msg: 'unhandledRejection', reason: String(reason) }, undefined, 'Process');
+  });
+
+  await app.listen(env.PORT, '0.0.0.0');
+  logger.log(
+    {
+      msg: 'server started',
+      port: env.PORT,
+      env: env.NODE_ENV,
+      features: features(env),
+      webapp: Boolean(webappDir),
+      admin: Boolean(adminDir),
+    },
+    'Bootstrap',
+  );
+}
+
+bootstrap().catch((err) => {
+  process.stderr.write(
+    JSON.stringify({ ts: new Date().toISOString(), level: 'error', context: 'Bootstrap', msg: String(err?.message ?? err) }) +
+      '\n',
+  );
+  process.exit(1);
+});

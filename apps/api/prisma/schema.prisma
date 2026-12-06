@@ -1,0 +1,904 @@
+// Prisma-схема «Колесо Фортуны».
+//
+// Провайдер по умолчанию — sqlite (файл на постоянном томе /data).
+// Переключение на PostgreSQL: `pnpm db:switch postgresql` + DATABASE_URL=postgresql://...
+// Схема не использует SQLite-специфики:
+//   * enum'ы — String, допустимые значения в packages/shared/src/enums.ts (assertOneOf);
+//   * JSON — String (JSON.stringify/parse в коде);
+//   * деньги, монеты, звёзды, вероятности — Int (вероятности в ppm, 1 000 000 = 100%);
+//   * telegram id — String (64-битные id без BigInt-сериализации).
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model SystemMeta {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------- Пользователи
+
+model User {
+  id           String  @id @default(cuid())
+  telegramId   String  @unique
+  username     String?
+  firstName    String?
+  lastName     String?
+  languageCode String?
+  isPremium    Boolean @default(false)
+  photoUrl     String?
+  refCode      String  @unique
+
+  // Балансы
+  coins          Int     @default(0)
+  caps           Int     @default(0) // кепки с колеса: N кепок = подарок (settings.caps)
+  spinsBalance   Int     @default(0) // бонусные прокруты (задания, друзья, промокоды, подписки)
+  paidSpins      Int     @default(0) // купленные за Telegram Stars: шанс на подарки ×settings.chance.paidMultiplier
+  exchangeSpins  Int     @default(0) // прокруты из обмена подарков (базовый шанс без бонусов)
+  starsSpent     Int     @default(0)
+  giftAccessHash String? // access_hash пользователя, увиденный подарочным аккаунтом
+
+  // Бесплатный прокрут и серия (серверное время)
+  nextFreeSpinAt    DateTime?
+  streakDays        Int       @default(0)
+  lastStreakDay     String? // YYYY-MM-DD (UTC)
+  dailyBoostDay     String? // день, к которому относится счётчик усиленных прокрутов
+  dailyBoostUsed    Int       @default(0)
+  dailyBonusDay     String?
+  totalSpins        Int       @default(0)
+  totalWins         Int       @default(0)
+  lastSpinAt        DateTime?
+  spinsSinceCaptcha Int       @default(0)
+
+  // Капча и доступ
+  captchaPassedAt      DateTime?
+  captchaRequired      Boolean   @default(true) // нужна повторная капча в Mini App
+  captchaFailStreak    Int       @default(0)
+  captchaFailTotal     Int       @default(0)
+  captchaCooldownUntil DateTime?
+  channelsOkAt         DateTime? // последний успешный проверка ОП
+
+  // Риск и модерация. status: ACTIVE | SUSPICIOUS | RESTRICTED | BANNED
+  status          String    @default("ACTIVE")
+  riskScore       Int       @default(0)
+  riskUpdatedAt   DateTime?
+  shadowBanned    Boolean   @default(false)
+  withdrawBlocked Boolean   @default(false)
+  bannedUntil     DateTime?
+  banReason       String?
+  notes           String?
+
+  // Бот
+  botStarted     Boolean   @default(false)
+  botBlocked     Boolean   @default(false) // 403 при рассылке
+  chatId         String?
+  lastSeenAt     DateTime?
+  lastIp         String?
+  lastDeviceHash String?
+  registrationIp String? // IP первого входа в Mini App (защита от мультиаккаунтов)
+
+  referrerId String?
+  referrer   User?   @relation("Referrer", fields: [referrerId], references: [id], onDelete: SetNull)
+  invited    User[]  @relation("Referrer")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  spins            Spin[]
+  inventory        InventoryItem[]
+  withdrawals      WithdrawalRequest[]
+  bans             Ban[]
+  referralsMade    Referral[]          @relation("ReferralReferrer")
+  referralReceived Referral?           @relation("ReferralReferred")
+  payments         Payment[]
+  captchas         Captcha[]
+  captchaAttempts  CaptchaAttempt[]
+  devices          DeviceFingerprint[]
+  riskEvents       RiskEvent[]
+  channelChecks    ChannelCheck[]
+  deliveries       BroadcastDelivery[]
+  taskCompletions  TaskCompletion[]
+  promoRedemptions PromoRedemption[]
+  boundPromos      PromoCode[]
+  tickets          SupportTicket[]
+  giftPurchases    GiftPurchase[]
+  loginEvents      LoginEvent[]
+  auditEvents      AuditEvent[]
+  giveawayEntries  GiveawayEntry[]
+  collectibles     UserCollectible[]
+
+  @@index([createdAt])
+  @@index([lastSeenAt])
+  @@index([riskScore])
+  @@index([referrerId])
+  @@index([status])
+}
+
+// ---------------------------------------------------------------- Призы и колесо
+
+model Prize {
+  id               String   @id @default(cuid())
+  slug             String   @unique
+  name             String
+  imageUrl         String
+  // type: REAL (подарок Telegram) | VIRTUAL | COINS | CAPS (кепки) | EMPTY | NFT
+  type             String
+  coinValue        Int      @default(0) // сколько монет даёт обмен / стоит в копилке
+  coinsAmount      Int      @default(0) // для type=COINS: сколько монет начисляется
+  // Вес на премиум-колесе (режим «два колеса»); на обычном — weightPpm.
+  premiumWeightPpm Int      @default(0)
+  // Для type CAPS: какую коллекцию пополняет приз (null — «Кепки»).
+  collectibleId    String?
+  weightPpm        Int      @default(0) // базовый вес выпадения
+  stock            Int? // null = без ограничения
+  telegramGiftId   String?
+  starCost         Int      @default(0) // стоимость отправки подарка в Stars (для RTP и маржи)
+  withdrawable     Boolean  @default(false)
+  enabled          Boolean  @default(true)
+  sortOrder        Int      @default(0)
+  visualWeight     Int      @default(10) // ширина сектора на колесе (НЕ вероятность)
+  color            String?
+  // Ограничения редкого приза (NFT)
+  dailyLimit       Int?
+  weeklyLimit      Int?
+  // NFT по ссылке t.me/nft/<slug>-<num>: данные со страницы подарка
+  nftSlug          String?
+  nftNumber        Int?
+  nftModel         String?
+  nftBackdrop      String?
+  nftSymbol        String?
+  nftAttrsJson     String? // [{kind, name, rarity}] + issued
+  nftUrl           String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  sectors        WheelSector[]
+  spins          Spin[]              @relation("SpinPrize")
+  replacedIn     Spin[]              @relation("SpinOriginalPrize")
+  inventory      InventoryItem[]
+  withdrawals    WithdrawalRequest[]
+  giveawayPrizes GiveawayPrize[]
+
+  @@unique([nftSlug, nftNumber])
+  @@index([enabled, sortOrder])
+}
+
+model WheelSector {
+  id           String   @id @default(cuid())
+  prizeId      String
+  prize        Prize    @relation(fields: [prizeId], references: [id], onDelete: Cascade)
+  // wheel: REGULAR (обычное, бесплатные крутки) | PREMIUM (премиум-крутки за Stars)
+  wheel        String   @default("REGULAR")
+  position     Int // порядок на колесе по часовой стрелке
+  visualWeight Int      @default(10)
+  label        String?
+  enabled      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  spins Spin[]
+
+  @@index([wheel, position])
+}
+
+model Spin {
+  id              String       @id @default(cuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prizeId         String
+  prize           Prize        @relation("SpinPrize", fields: [prizeId], references: [id])
+  originalPrizeId String? // если NFT заменён на «Пусто»
+  originalPrize   Prize?       @relation("SpinOriginalPrize", fields: [originalPrizeId], references: [id])
+  sectorId        String?
+  sector          WheelSector? @relation(fields: [sectorId], references: [id], onDelete: SetNull)
+  // source: FREE | PAID | BONUS | REFERRAL | EXCHANGE
+  source          String
+  boosted         Boolean      @default(false)
+  chancePpm       Int // итоговый шанс на обычный приз в момент прокрута
+  roll            Int // значение RNG 0..999999
+  riskScore       Int          @default(0)
+  shadow          Boolean      @default(false) // прокрут под теневым баном
+  idempotencyKey  String       @unique
+  createdAt       DateTime     @default(now())
+
+  inventoryItem InventoryItem?
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@index([prizeId, createdAt])
+}
+
+model InventoryItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prizeId   String
+  prize     Prize    @relation(fields: [prizeId], references: [id])
+  spinId    String?  @unique
+  spin      Spin?    @relation(fields: [spinId], references: [id], onDelete: SetNull)
+  // status: OWNED | WITHDRAWING | WITHDRAWN | EXCHANGED_COINS | EXCHANGED_SPINS | REVOKED
+  status    String   @default("OWNED")
+  // source: SPIN | PURCHASE | ADMIN | EXCHANGE | GIVEAWAY | CAPS
+  source    String   @default("SPIN")
+  // Ключ идемпотентности для покупок/доплат: повторный запрос не создаёт второй подарок.
+  idemKey   String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  withdrawals WithdrawalRequest[]
+
+  @@index([userId, status])
+}
+
+// ---------------------------------------------------------------- Вывод подарков
+
+model WithdrawalRequest {
+  id              String        @id @default(cuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  inventoryItemId String
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  prizeId         String
+  prize           Prize         @relation(fields: [prizeId], references: [id])
+  // status: PENDING | PROCESSING | SENT | RECEIVED | REJECTED | FAILED
+  status          String        @default("PENDING")
+  idempotencyKey  String        @unique
+  requiresManual  Boolean       @default(false)
+  checksJson      String? // результат авто-проверок
+  errorCode       String?
+  userMessage     String?
+  rejectReason    String?
+  attempts        Int           @default(0)
+  nextAttemptAt   DateTime?
+  sentAt          DateTime?
+  receivedAt      DateTime?
+  handledBy       String? // admin telegram id при ручных действиях
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  dispatches GiftDispatch[]
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+}
+
+model GiftDispatch {
+  id             String            @id @default(cuid())
+  withdrawalId   String
+  withdrawal     WithdrawalRequest @relation(fields: [withdrawalId], references: [id], onDelete: Cascade)
+  attempt        Int
+  dispatchKey    String            @unique // withdrawalId:attempt — защита от повторной отправки
+  // sender: USERBOT | MANUAL
+  sender         String
+  telegramGiftId String?
+  starsCost      Int               @default(0)
+  // status: QUEUED | SENDING | SENT | FAILED | UNKNOWN
+  status         String            @default("QUEUED")
+  errorCode      String?
+  errorMessage   String?
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime          @default(now())
+
+  @@index([status, createdAt])
+}
+
+model GiftAccountSession {
+  id             String    @id @default(cuid())
+  isActive       Boolean   @default(true)
+  // status: DISCONNECTED | AUTH_CODE | AUTH_PASSWORD | CONNECTED | ERROR
+  status         String    @default("DISCONNECTED")
+  phoneMasked    String?
+  telegramUserId String?
+  username       String?
+  sessionEnc     String? // AES-256-GCM(StringSession), base64(iv|tag|ciphertext)
+  // API ID / API hash с my.telegram.org, введённые в админке (если не заданы TG_API_ID / TG_API_HASH). Hash — зашифрован.
+  apiId          Int?
+  apiHashEnc     String?
+  starsBalance   Int       @default(0)
+  balanceAt      DateTime?
+  lastError      String?
+  connectedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+// ---------------------------------------------------------------- Модерация
+
+model Ban {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // kind: BAN | SHADOW | WITHDRAW_BLOCK
+  kind      String
+  reason    String
+  until     DateTime?
+  createdBy String // admin telegram id или "system"
+  liftedAt  DateTime?
+  liftedBy  String?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, kind])
+}
+
+model Referral {
+  id                    String    @id @default(cuid())
+  referrerId            String
+  referrer              User      @relation("ReferralReferrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  referredId            String    @unique
+  referred              User      @relation("ReferralReferred", fields: [referredId], references: [id], onDelete: Cascade)
+  // status: PENDING | QUALIFIED | REWARDED | REJECTED
+  status                String    @default("PENDING")
+  friendRewardGranted   Boolean   @default(false)
+  referrerRewardGranted Boolean   @default(false)
+  rejectReason          String?
+  qualifiedAt           DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([referrerId, status])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------------------- Платежи (только Stars / XTR)
+
+model Payment {
+  id               String       @id @default(cuid())
+  userId           String
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // purpose: SPIN_PACKAGE | TOPUP_EXCHANGE | PROMO_BUNDLE | GIVEAWAY_ENTRY | GIFT_PURCHASE
+  purpose          String
+  payload          String       @unique // invoice payload (id платежа)
+  amountStars      Int
+  currency         String       @default("XTR")
+  // status: PENDING | PAID | FAILED
+  status           String       @default("PENDING")
+  packageId        String?
+  package          StarPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  metaJson         String? // для TOPUP_EXCHANGE: целевой приз, монеты к списанию
+  grantedJson      String? // что начислено (для отката при возврате)
+  telegramChargeId String?      @unique
+  providerChargeId String?
+  paidAt           DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, paidAt])
+}
+
+model StarPackage {
+  id         String    @id @default(cuid())
+  title      String
+  spins      Int
+  bonusSpins Int       @default(0)
+  coins      Int       @default(0)
+  priceStars Int
+  badge      String?
+  isPromo    Boolean   @default(false)
+  enabled    Boolean   @default(true)
+  sortOrder  Int       @default(0)
+  validFrom  DateTime?
+  validTo    DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  payments Payment[]
+}
+
+model Setting {
+  key       String   @id
+  value     String // JSON
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------- Капча и антифрод
+
+model Captcha {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // kind: IMAGE_TEXT | PICK_OBJECT | MATH | BUTTON_ORDER | TURNSTILE
+  kind         String
+  // trigger: ONBOARDING | HIGH_RISK | FAST_SPINS | FIRST_WITHDRAWAL | EVERY_NTH_SPIN | DEVICE_CHANGE | SUSPICIOUS
+  trigger      String
+  tokenHash    String    @unique // sha256 одноразового токена
+  answerHash   String // HMAC-SHA256(answer), сам ответ не хранится
+  publicJson   String? // что показывать (варианты, порядок кнопок) — без ответа
+  attemptsLeft Int       @default(3)
+  minSolveMs   Int       @default(1500)
+  issuedAt     DateTime  @default(now())
+  expiresAt    DateTime
+  solvedAt     DateTime?
+  consumedAt   DateTime?
+  // channel: BOT | WEBAPP
+  channel      String    @default("BOT")
+
+  attempts CaptchaAttempt[]
+
+  @@index([userId, issuedAt])
+}
+
+model CaptchaAttempt {
+  id        String   @id @default(cuid())
+  captchaId String
+  captcha   Captcha  @relation(fields: [captchaId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  success   Boolean
+  elapsedMs Int
+  reason    String? // WRONG | TOO_FAST | EXPIRED | NO_ATTEMPTS
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model DeviceFingerprint {
+  id          String   @id @default(cuid())
+  hash        String
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ip          String?
+  subnet      String?
+  userAgent   String?
+  platform    String?
+  timezone    String?
+  language    String?
+  screen      String?
+  rawJson     String?
+  seenCount   Int      @default(1)
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  @@unique([hash, userId])
+  @@index([hash])
+  @@index([subnet])
+  @@index([ip])
+}
+
+model RiskEvent {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action      String // AUTH | SPIN | WITHDRAW | REFERRAL | CAPTCHA | PAYMENT
+  score       Int
+  // decision: ALLOW | CAPTCHA | SHADOW_BAN | BLOCK_WITHDRAWAL | BAN
+  decision    String
+  signalsJson String
+  reviewed    Boolean  @default(false)
+  reviewedBy  String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([decision, reviewed])
+}
+
+// ---------------------------------------------------------------- Обязательные подписки
+
+model RequiredChannel {
+  id              String    @id @default(cuid())
+  chatId          String    @unique // @username или -100...
+  title           String
+  inviteLink      String?
+  // mode: ENTRY | SPIN | WITHDRAWAL
+  mode            String    @default("SPIN")
+  enabled         Boolean   @default(true)
+  rewardCoins     Int       @default(0)
+  rewardSpins     Int       @default(0)
+  sortOrder       Int       @default(0)
+  botHasAccess    Boolean   @default(true)
+  accessCheckedAt DateTime?
+  joinedCount     Int       @default(0)
+  leftCount       Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  checks ChannelCheck[]
+}
+
+model ChannelCheck {
+  id         String          @id @default(cuid())
+  channelId  String
+  channel    RequiredChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isMember   Boolean
+  everMember Boolean         @default(false)
+  rewarded   Boolean         @default(false)
+  checkedAt  DateTime        @default(now())
+
+  @@unique([channelId, userId])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------- Рассылки
+
+model Broadcast {
+  id              String    @id @default(cuid())
+  title           String
+  text            String
+  // parseMode: HTML | MarkdownV2
+  parseMode       String    @default("HTML")
+  mediaUrl        String?
+  // mediaType: PHOTO | VIDEO | ANIMATION (GIF)
+  mediaType       String?
+  // Куда отправлять: в личку по сегменту (sendDm) и/или в каналы бота (targetChatsJson — массив chatId).
+  sendDm          Boolean   @default(true)
+  targetChatsJson String    @default("[]")
+  postsJson       String    @default("[]")
+  buttonsJson     String? // [[{text,url}|{text,webApp:true}]]
+  segmentJson     String // {kind, days, referrerId, language, ids}
+  // status: DRAFT | SCHEDULED | RUNNING | PAUSED | DONE | CANCELLED
+  status          String    @default("DRAFT")
+  isTemplate      Boolean   @default(false)
+  triggerKey      String?   @unique // FREE_SPIN_READY | STREAK_EXPIRING | WINBACK
+  scheduledAt     DateTime?
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  total           Int       @default(0)
+  sent            Int       @default(0)
+  delivered       Int       @default(0)
+  failed          Int       @default(0)
+  blocked         Int       @default(0)
+  clicks          Int       @default(0)
+  createdBy       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  deliveries BroadcastDelivery[]
+
+  @@index([status, scheduledAt])
+}
+
+model BroadcastDelivery {
+  id          String    @id @default(cuid())
+  broadcastId String
+  broadcast   Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // status: QUEUED | SENT | FAILED | BLOCKED
+  status      String    @default("QUEUED")
+  error       String?
+  messageId   Int?
+  attempts    Int       @default(0)
+  sentAt      DateTime?
+  clickedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@unique([broadcastId, userId])
+  @@index([broadcastId, status])
+}
+
+/// Каналы и группы, где бот — участник/админ (из апдейтов my_chat_member или добавленные вручную).
+model BotChat {
+  id         String   @id @default(cuid())
+  chatId     String   @unique // -100… для каналов и супергрупп
+  title      String
+  username   String?
+  // type: channel | supergroup | group
+  type       String
+  // botStatus: administrator | member | left | kicked
+  botStatus  String
+  canPost    Boolean  @default(false)
+  canInvite  Boolean  @default(false)
+  inviteLink String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+/// Награда за кнопку «Проверить подписку» в рассылке/посте: одна на игрока и ключ (broadcastId:chatId).
+model ButtonReward {
+  id        String   @id @default(cuid())
+  key       String
+  userId    String
+  spins     Int
+  createdAt DateTime @default(now())
+
+  @@unique([key, userId])
+}
+
+// ---------------------------------------------------------------- Задания и промокоды
+
+model Task {
+  id          String   @id @default(cuid())
+  // kind: SUBSCRIBE | INVITE | STREAK | PURCHASE | DAILY
+  kind        String
+  title       String
+  description String?
+  target      Int      @default(1)
+  channelId   String? // для SUBSCRIBE
+  url         String?
+  rewardCoins Int      @default(0)
+  rewardSpins Int      @default(0)
+  // period: ONCE | DAILY
+  period      String   @default("ONCE")
+  enabled     Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  completions TaskCompletion[]
+}
+
+model TaskCompletion {
+  id        String   @id @default(cuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  periodKey String // ONCE или YYYY-MM-DD
+  createdAt DateTime @default(now())
+
+  @@unique([taskId, userId, periodKey])
+}
+
+model PromoCode {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  rewardCoins Int       @default(0)
+  rewardSpins Int       @default(0)
+  maxUses     Int? // null = без лимита
+  usedCount   Int       @default(0)
+  expiresAt   DateTime?
+  boundUserId String?
+  boundUser   User?     @relation(fields: [boundUserId], references: [id], onDelete: SetNull)
+  enabled     Boolean   @default(true)
+  createdBy   String?
+  createdAt   DateTime  @default(now())
+
+  redemptions PromoRedemption[]
+}
+
+model PromoRedemption {
+  id        String    @id @default(cuid())
+  promoId   String
+  promo     PromoCode @relation(fields: [promoId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+
+  @@unique([promoId, userId])
+}
+
+// ---------------------------------------------------------------- Акции
+
+model Campaign {
+  id                  String   @id @default(cuid())
+  title               String
+  description         String?
+  bannerUrl           String?
+  bannerLink          String?
+  // Множитель шанса на ОБЫЧНЫЕ призы, проценты (150 = x1.5). На NFT не действует.
+  chanceMultiplierPct Int      @default(100)
+  extraChancePpm      Int      @default(0)
+  bonusSpins          Int      @default(0) // выдаются при первом входе во время акции
+  startsAt            DateTime
+  endsAt              DateTime
+  enabled             Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([enabled, startsAt, endsAt])
+}
+
+// ---------------------------------------------------------------- Розыгрыши
+
+model Giveaway {
+  id              String    @id @default(cuid())
+  title           String
+  description     String    @default("")
+  mediaUrl        String?
+  // mediaType: IMAGE | GIF | VIDEO
+  mediaType       String?
+  // status: DRAFT | SCHEDULED | ACTIVE | FINISHED | CANCELLED
+  status          String    @default("DRAFT")
+  startsAt        DateTime?
+  endsAt          DateTime?
+  // finishMode: DATE | PARTICIPANTS | MANUAL
+  finishMode      String    @default("DATE")
+  maxParticipants Int?
+  winnersCount    Int       @default(1)
+  // Условия участия, JSON: {fee:{amount,currency:"XTR"|"COINS"}|null, channels:[{chatId,title,link}],
+  // inviteFriends, spins, captcha, minAgeDays}
+  conditionsJson  String    @default("{}")
+  autoAward       Boolean   @default(true)
+  recheckOnFinish Boolean   @default(true)
+  pinned          Boolean   @default(false)
+  notifyOnPublish Boolean   @default(true)
+  // Публикация в каналы бота: JSON-массив chatId; итоги тоже уходят туда (postResults).
+  postChatIds     String    @default("[]")
+  postResults     Boolean   @default(true)
+  postsJson       String    @default("[]") // отправленные посты: [{chatId, messageId, kind}]
+  // Честный выбор: sha256(seed) публикуется при старте, seed раскрывается после итогов.
+  seedHash        String?
+  seed            String?
+  entriesCount    Int       @default(0)
+  publishedAt     DateTime?
+  finishedAt      DateTime?
+  createdBy       String?
+  // NFT по ссылке (t.me/nft/<slug>-<num>): анимация MP4 в mediaUrl (mediaType GIF), оригинал Lottie для Mini App
+  nftSlug         String?
+  nftNumber       Int?
+  nftAttrsJson    String?
+  nftLottieUrl    String?
+  nftPosterUrl    String?
+  // file_id анимации в Telegram после первой отправки: дальше шлём по нему, без повторной загрузки
+  tgFileId        String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  prizes  GiveawayPrize[]
+  entries GiveawayEntry[]
+
+  @@index([status, endsAt])
+}
+
+model GiveawayPrize {
+  id            String   @id @default(cuid())
+  giveawayId    String
+  giveaway      Giveaway @relation(fields: [giveawayId], references: [id], onDelete: Cascade)
+  placeFrom     Int
+  placeTo       Int
+  prizeId       String?
+  prize         Prize?   @relation(fields: [prizeId], references: [id], onDelete: SetNull)
+  coins         Int      @default(0) // вместо подарка — внутренние звёзды
+  // Произвольный приз «по названию» (iPhone, NFT-гифт, Premium…): выдаётся администратором вручную.
+  customName    String?
+  customEmojiId String?
+  sortOrder     Int      @default(0)
+
+  @@index([giveawayId])
+}
+
+model GiveawayEntry {
+  id              String   @id @default(cuid())
+  giveawayId      String
+  giveaway        Giveaway @relation(fields: [giveawayId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticket          Int
+  paymentId       String?  @unique
+  feePaid         Int      @default(0)
+  place           Int?
+  prizeId         String?
+  coinsWon        Int      @default(0)
+  inventoryItemId String?
+  disqualified    Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  @@unique([giveawayId, userId])
+  @@unique([giveawayId, ticket])
+  @@index([userId, createdAt])
+}
+
+/// Коллекции (как «Кепки»): выпадают на колесе, N штук меняются на подарок.
+model Collectible {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  name          String // «Кепки» — во множественном числе
+  emojiId       String? // премиум-эмодзи — картинка коллекции
+  target        Int      @default(4)
+  rewardPrizeId String?
+  enabled       Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  owners UserCollectible[]
+}
+
+model UserCollectible {
+  userId        String
+  collectibleId String
+  count         Int         @default(0)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collectible   Collectible @relation(fields: [collectibleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, collectibleId])
+}
+
+// ---------------------------------------------------------------- Поддержка и журналы
+
+model SupportTicket {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject    String
+  message    String
+  // status: OPEN | ANSWERED | CLOSED
+  status     String    @default("OPEN")
+  adminReply String?
+  repliedBy  String?
+  repliedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model AdminUser {
+  id          String    @id @default(cuid())
+  telegramId  String    @unique
+  // role: OWNER | ADMIN | MODERATOR | ANALYST
+  role        String
+  name        String?
+  enabled     Boolean   @default(true)
+  // Кто добавил в белый список: "env" (ADMIN_IDS) или telegram id владельца из админки.
+  // Записи из env отключаются автоматически, если ID убрали из ADMIN_IDS.
+  addedBy     String?
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model AdminLog {
+  id              String   @id @default(cuid())
+  adminTelegramId String
+  role            String
+  action          String
+  target          String?
+  detailsJson     String?
+  ip              String?
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([adminTelegramId, createdAt])
+}
+
+model AuditEvent {
+  id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type        String // NFT_DOWNGRADE, RISK_TRIGGER, CAPTCHA_FAIL, PAYMENT_DUPLICATE, ...
+  // severity: INFO | WARN | CRITICAL
+  severity    String   @default("INFO")
+  detailsJson String?
+  createdAt   DateTime @default(now())
+
+  @@index([type, createdAt])
+  @@index([userId, createdAt])
+  @@index([severity, createdAt])
+}
+
+// ---------------------------------------------------------------- Магазин подарков за звёзды
+
+// status: PENDING | SENT | FAILED. Звёзды списываются до sendGift и возвращаются при ошибке.
+model GiftPurchase {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  giftId         String
+  priceStars     Int
+  status         String   @default("PENDING")
+  error          String?
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+// ---------------------------------------------------------------- Входы и IP
+
+model LoginEvent {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ip         String?
+  deviceHash String?
+  createdAt  DateTime @default(now())
+
+  @@index([ip, createdAt])
+  @@index([userId, createdAt])
+}

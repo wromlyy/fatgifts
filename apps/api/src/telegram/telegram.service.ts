@@ -1,0 +1,100 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Bot, GrammyError, HttpError, InlineKeyboard } from 'grammy';
+import { loadEnv } from '../config/env';
+
+/**
+ * Клиент Bot API (grammY). Один экземпляр Bot на процесс: его используют
+ * обработчики апдейтов (BotModule), платежи, ОП, уведомления и рассылки.
+ * Вызовы методов Bot API идут через bot.api.raw с объектами параметров,
+ * чтобы не зависеть от позиционных сигнатур между версиями grammY.
+ */
+@Injectable()
+export class TelegramService implements OnModuleInit {
+  private readonly logger = new Logger(TelegramService.name);
+  readonly env = loadEnv();
+  readonly bot: Bot | null = this.env.BOT_TOKEN ? new Bot(this.env.BOT_TOKEN) : null;
+  username: string | undefined = this.env.BOT_USERNAME;
+
+  async onModuleInit() {
+    if (!this.bot) {
+      this.logger.warn({ msg: 'BOT_TOKEN not set: bot features disabled' });
+      return;
+    }
+    try {
+      await this.bot.init();
+      this.username = this.bot.botInfo.username;
+      this.logger.log({ msg: 'bot initialised', username: this.username });
+    } catch (err) {
+      this.logger.error({ msg: 'bot init failed', error: String(err) });
+    }
+  }
+
+  get enabled() {
+    return Boolean(this.bot);
+  }
+
+  get raw() {
+    if (!this.bot) throw new Error('Bot is not configured');
+    return this.bot.api.raw;
+  }
+
+  webAppUrl(path = ''): string {
+    return `${(this.env.WEBAPP_URL ?? 'http://localhost:5173').replace(/\/$/, '')}${path}`;
+  }
+
+  refLink(refCode: string): string {
+    return `https://t.me/${this.username ?? 'bot'}?startapp=ref_${refCode}`;
+  }
+
+  openAppKeyboard(text: string) {
+    return new InlineKeyboard().webApp(text, this.webAppUrl('/'));
+  }
+
+  /** Сообщение пользователю. Возвращает код результата (для рассылок и пометки 403). */
+  async send(
+    chatId: string | number,
+    text: string,
+    extra: { parse_mode?: 'HTML' | 'MarkdownV2'; reply_markup?: unknown; disable_notification?: boolean } = {},
+  ): Promise<{ ok: true; messageId: number } | { ok: false; code: number; retryAfter?: number; description: string }> {
+    if (!this.bot) return { ok: false, code: 0, description: 'bot disabled' };
+    try {
+      const msg = await this.raw.sendMessage({
+        chat_id: chatId,
+        text,
+        parse_mode: extra.parse_mode,
+        reply_markup: extra.reply_markup as never,
+        disable_notification: extra.disable_notification,
+        link_preview_options: { is_disabled: true },
+      });
+      return { ok: true, messageId: msg.message_id };
+    } catch (err) {
+      return TelegramService.describe(err);
+    }
+  }
+
+  static describe(err: unknown): { ok: false; code: number; retryAfter?: number; description: string } {
+    // instanceof может не сработать при нескольких копиях grammy в node_modules — читаем поля и текст.
+    const any = err as { error_code?: number; description?: string; parameters?: { retry_after?: number }; message?: string };
+    if (err instanceof GrammyError || (typeof any?.error_code === 'number' && typeof any?.description === 'string')) {
+      return {
+        ok: false,
+        code: any.error_code!,
+        retryAfter: any.parameters?.retry_after,
+        description: any.description!,
+      };
+    }
+    if (err instanceof HttpError) return { ok: false, code: -1, description: String(err.message) };
+    const msg = String(any?.message ?? err ?? '');
+    // "Call to 'sendPhoto' failed! (400: Bad Request: chat not found)"
+    const m = msg.match(/\((\d+):\s*([^)]+)\)\s*$/);
+    if (m) return { ok: false, code: Number(m[1]), description: m[2].trim() };
+    return { ok: false, code: -2, description: msg };
+  }
+
+  /** Чат недоступен: пользователь заблокировал бота, удалил диалог или chat_id невалиден. */
+  static isChatUnavailable(err: unknown): boolean {
+    const d = TelegramService.describe(err);
+    if (d.code === 403) return true;
+    return /chat not found|bot was blocked|user is deactivated|peer_id_invalid|forbidden: bot was blocked/i.test(d.description);
+  }
+}

@@ -1,0 +1,54 @@
+# ТОЛЬКО для локальной разработки. В продакшене (Bothost) запускается один
+# контейнер из Dockerfile, без compose.
+#
+#   cp .env.example .env              # заполните BOT_TOKEN и т.д.
+#   docker compose up --build         # приложение + SQLite в ./data
+#   docker compose --profile redis --profile s3 up --build
+#   docker compose --profile postgres up   # если тестируете PostgreSQL
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 3000
+      DATA_DIR: /app/data
+      DATABASE_URL: ${DATABASE_URL:-file:/app/data/app.db}
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/data
+    stop_grace_period: 40s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    ports:
+      - "6379:6379"
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: fortune
+      POSTGRES_PASSWORD: fortune
+      POSTGRES_DB: fortune
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+
+  # S3-совместимое хранилище для фото призов и медиа рассылок.
+  minio:
+    image: minio/minio:latest
+    profiles: ["s3"]
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - ./data/minio:/data
