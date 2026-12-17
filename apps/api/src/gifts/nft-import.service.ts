@@ -129,9 +129,9 @@ export class NftImportService {
     const output = join(dir, 'out.png');
     try {
       await writeFile(input, buf);
+      let err = '';
       const code = await new Promise<number>((resolveCode) => {
         const child = spawn(this.nobgPython(), [script, input, output, '--fuzz', '35'], { stdio: ['ignore', 'pipe', 'pipe'] });
-        let err = '';
         child.stderr.on('data', (c: Buffer) => {
           err += c.toString();
         });
