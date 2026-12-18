@@ -66,6 +66,7 @@ export class NftPrizeService {
         imageUrl,
         type: 'NFT',
         coinValue: 0,
+        withdrawMode: 'MANUAL',
         weightPpm: opts.weightPpm,
         premiumWeightPpm: opts.premiumWeightPpm,
         stock: opts.stock,
