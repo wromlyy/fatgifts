@@ -149,8 +149,9 @@ export class GiftQueueService implements OnModuleInit, OnApplicationShutdown {
       // Предотправочные проверки: каталог и баланс отправителя
       // NFT не из каталога: проверка каталога и баланса не нужна, передача сама проверит владение.
       const isNft = w.prize.type === 'NFT' && Boolean(w.prize.nftSlug && w.prize.nftNumber);
-      const isVirtualDelivery = w.prize.type === 'VIRTUAL' && Boolean(w.prize.deliveryText?.trim());
-      if (sender.mode === 'USERBOT' && !isNft && !isVirtualDelivery) {
+      const isVirtualProduct = w.prize.type === 'VIRTUAL';
+      const isVirtualDelivery = isVirtualProduct && w.prize.withdrawMode === 'AUTO' && Boolean(w.prize.deliveryText?.trim());
+      if (sender.mode === 'USERBOT' && !isNft && !isVirtualProduct) {
         const pre = await this.preflight(w.prize.telegramGiftId);
         if (pre) {
           if (pre.retry) return this.reschedule(w, pre.code, pre.message, pre.waitSec);
@@ -165,7 +166,9 @@ export class GiftQueueService implements OnModuleInit, OnApplicationShutdown {
         ? await this.notify.toUser(w.user.chatId ?? w.user.telegramId, w.prize.deliveryText!.trim()).then((r) => r.ok
             ? ({ ok: true as const, stars: 0 })
             : ({ ok: false as const, manual: true as const, code: `BOT_${r.code}`, message: r.description, userMessage: 'Автоматическая выдача не удалась. Заявка передана администратору.' }))
-        : await sender.send(w.user, w.prize, { message: cfg.giftMessage, hideName: cfg.hideSender });
+        : isVirtualProduct
+          ? ({ ok: false as const, manual: true as const, code: 'VIRTUAL_MANUAL', message: 'Для этого товара настроена ручная выдача.' })
+          : await sender.send(w.user, w.prize, { message: cfg.giftMessage, hideName: cfg.hideSender });
 
       if (outcome.ok) {
         this.consecutiveErrors = 0;
@@ -183,7 +186,7 @@ export class GiftQueueService implements OnModuleInit, OnApplicationShutdown {
 
       await this.prisma.giftDispatch.update({ where: { id: dispatch.id }, data: { status: 'FAILED', errorCode: outcome.code, errorMessage: outcome.message.slice(0, 500), finishedAt: new Date() } });
       if ('manual' in outcome) {
-        if (isNft || isVirtualDelivery) {
+        if (isNft || isVirtualProduct) {
           this.logger.warn({ msg: 'prize needs manual fulfillment', withdrawalId: w.id, code: outcome.code, error: outcome.message.slice(0, 200) });
           await this.audit.event(isNft ? 'NFT_MANUAL_TRANSFER' : 'VIRTUAL_MANUAL_DELIVERY', { withdrawalId: w.id, prizeId: w.prizeId, userId: w.userId, code: outcome.code });
           this.events.emit('alert', { kind: `manual_fulfillment_${w.id}`, text: `${isNft ? '💎 NFT' : '📦 Товар'} «${w.prize.name}» нужно выдать вручную игроку ${w.user.username ? '@' + w.user.username : w.user.telegramId}: ${outcome.message.slice(0, 120)}` });
