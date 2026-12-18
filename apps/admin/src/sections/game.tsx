@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Badge, Btn, Card, Check, Input, Modal, NumberInput, PercentInput, Select, Stat, Table } from '../ui';
+import { Badge, Btn, Card, Check, Input, Modal, NumberInput, PercentInput, Select, Stat, Table, TextArea } from '../ui';
 import { chanceOdds, chanceText, dt, del, post, ppmToPct, put, upload } from '../api';
 import { toast, useAct, useGet, userLabel } from '../lib';
 import { EmojiPanel, emojiSrc } from '../editor';
@@ -9,9 +9,68 @@ type P = any;
 const PPM = 1_000_000;
 const TYPES: [string, string][] = [['REAL', 'Реальный подарок'], ['VIRTUAL', 'Виртуальный'], ['COINS', 'Звёзды'], ['EMPTY', 'Пусто'], ['NFT', 'Ультра-редкий (NFT)'], ['CAPS', 'Коллекция (кепки и др.)']];
 
+
+// ================================================================ Товары магазина копилки
+
+function InventoryProducts({ prizes }: { prizes: P[] }) {
+  const [edit, setEdit] = useState<P | null>(null);
+  const { busy, run } = useAct();
+  const products = prizes.filter((p) => ['REAL', 'VIRTUAL', 'NFT'].includes(p.type) && (p.coinValue > 0 || p.starCost > 0));
+  const inv = ['/admin/prizes'];
+  const add = () => setEdit({
+    ...blank,
+    slug: `store_${Date.now().toString(36)}`,
+    name: 'Новый товар',
+    imageUrl: '/prizes/gift.svg',
+    type: 'VIRTUAL',
+    coinValue: 100,
+    starCost: 0,
+    weightPpm: 0,
+    premiumWeightPpm: 0,
+    wheels: [],
+    stock: null,
+    telegramGiftId: null,
+    withdrawable: true,
+    enabled: true,
+    withdrawMode: 'MANUAL',
+    deliveryText: '',
+  });
+  return (
+    <Card title={`Товары в инвентаре · ${products.length}`} actions={<Btn variant="gold" onClick={add}>+ Добавить товар</Btn>}>
+      <p className="muted">Это отдельный каталог копилки. Новые товары создаются без сектора на колесе: задайте цену за внутренние Stars и/или Telegram Stars, остаток и способ выдачи. Для авто-выдачи цифрового товара укажите текст, который бот отправит покупателю. Конкретный NFT добавляется по ссылке в разделе «NFT».</p>
+      <Table
+        rows={products}
+        rowKey={(p: P) => p.id}
+        onRow={(p: P) => setEdit(p)}
+        empty="Товаров пока нет"
+        columns={[
+          { key: 'n', title: 'Товар', render: (p: P) => <span><b>{p.name}</b><small className="muted" style={{ display: 'block' }}>{p.type}</small></span> },
+          { key: 'c', title: 'Внутренние Stars', align: 'right', render: (p: P) => p.coinValue || '—' },
+          { key: 's', title: 'Telegram Stars', align: 'right', render: (p: P) => p.starCost || p.coinValue || '—' },
+          { key: 'q', title: 'Остаток', align: 'right', render: (p: P) => p.stock ?? '∞' },
+          { key: 'm', title: 'Выдача', render: (p: P) => p.withdrawable ? (p.withdrawMode === 'MANUAL' ? 'вручную' : 'авто') : 'запрещена' },
+          { key: 'e', title: 'Статус', render: (p: P) => p.enabled && (p.stock === null || p.stock > 0) ? <Badge tone="ok">в продаже</Badge> : <Badge tone="bad">выключен / нет остатка</Badge> },
+        ]}
+      />
+      <Modal open={Boolean(edit)} title={edit?.id ? `Товар: ${edit.name}` : 'Новый товар в копилке'} onClose={() => setEdit(null)} wide>
+        {edit && <PrizeForm prize={edit} busy={busy} onSave={async (p) => {
+          if (!p.coinValue && !p.starCost) { toast('Укажите хотя бы одну цену', true); return; }
+          if (p.type === 'VIRTUAL' && p.withdrawable && p.withdrawMode === 'AUTO' && !p.deliveryText?.trim()) { toast('Для авто-выдачи добавьте сообщение с товаром', true); return; }
+          const payload = { ...strip(p), wheels: [] };
+          const ok = await run(() => p.id ? put(`/admin/prizes/${p.id}`, payload) : post('/admin/prizes', payload), 'Товар сохранён', inv);
+          if (ok) setEdit(null);
+        }} onDelete={edit.id ? async () => {
+          await run(() => del(`/admin/prizes/${edit.id}`), 'Товар удалён или выключен', inv);
+          setEdit(null);
+        } : undefined} />}
+      </Modal>
+    </Card>
+  );
+}
+
 // ================================================================ 3. Призы
 
-const blank = { slug: '', name: '', imageUrl: '', type: 'REAL', coinValue: 0, coinsAmount: 0, weightPpm: 0, premiumWeightPpm: 0, wheels: ['REGULAR'], stock: null, telegramGiftId: null, starCost: 0, withdrawable: true, enabled: true, sortOrder: 0, visualWeight: 10, color: null, dailyLimit: null, weeklyLimit: null };
+const blank = { slug: '', name: '', imageUrl: '', type: 'REAL', coinValue: 0, coinsAmount: 0, weightPpm: 0, premiumWeightPpm: 0, wheels: ['REGULAR'], stock: null, telegramGiftId: null, starCost: 0, withdrawable: true, enabled: true, sortOrder: 0, visualWeight: 10, color: null, dailyLimit: null, weeklyLimit: null, withdrawMode: 'AUTO', deliveryText: '' };
 
 export function Prizes() {
   const { data } = useGet<P[]>('/admin/prizes');
@@ -19,6 +78,7 @@ export function Prizes() {
   const { busy, run } = useAct();
   return (
     <div className="stack">
+      <InventoryProducts prizes={data ?? []} />
       <Collectibles prizes={data ?? []} />
       <Card title="Призы" actions={<Btn variant="gold" onClick={() => setEdit({ ...blank })}>Добавить приз</Btn>}>
         <Table
@@ -84,7 +144,7 @@ function PrizeForm({ prize, busy, onSave, onDelete }: { prize: P; busy: boolean;
         <Input label="Название" value={p.name} onChange={(e) => set('name', e.target.value)} required />
         <Input label="Код (slug)" value={p.slug} onChange={(e) => set('slug', e.target.value)} pattern="[a-z0-9_-]{2,32}" required hint="латиница, 2–32 символа" />
         <Select label="Тип" value={p.type} onChange={(e) => set('type', e.target.value)} options={TYPES} />
-        <NumberInput label="Стоимость в звёздах" value={p.coinValue} onChange={(v) => set('coinValue', v ?? 0)} min={0} />
+        <NumberInput label="Цена за внутренние Stars" value={p.coinValue} onChange={(v) => set('coinValue', v ?? 0)} min={0} />
         {p.type === 'COINS' && <NumberInput label="Начисляет звёзд" value={p.coinsAmount} onChange={(v) => set('coinsAmount', v ?? 0)} min={0} />}
         {p.type !== 'NFT' || !p.id ? (
           <>
@@ -100,7 +160,7 @@ function PrizeForm({ prize, busy, onSave, onDelete }: { prize: P; busy: boolean;
         )}
         <NumberInput label="Остаток (пусто — без лимита)" value={p.stock} onChange={(v) => set('stock', v)} min={0} />
         <Input label="telegramGiftId" value={p.telegramGiftId ?? ''} onChange={(e) => set('telegramGiftId', e.target.value || null)} hint="ID подарка из каталога (раздел «Подарочный аккаунт»)" />
-        <NumberInput label="Стоимость отправки, Stars" value={p.starCost} onChange={(v) => set('starCost', v ?? 0)} min={0} />
+        <NumberInput label="Цена через Telegram Stars" value={p.starCost} onChange={(v) => set('starCost', v ?? 0)} min={0} hint="0 — использовать цену внутренних Stars" />
         <NumberInput label="Ширина сектора (visualWeight)" value={p.visualWeight} onChange={(v) => set('visualWeight', v ?? 10)} min={1} hint="Визуальная ширина, не вероятность" />
         <NumberInput label="Порядок" value={p.sortOrder} onChange={(v) => set('sortOrder', v ?? 0)} />
         <Input label="Цвет сектора (#RRGGBB)" value={p.color ?? ''} onChange={(e) => set('color', e.target.value || null)} />
@@ -117,6 +177,13 @@ function PrizeForm({ prize, busy, onSave, onDelete }: { prize: P; busy: boolean;
         </div>
       </div>
       <Input label="…или ссылка на картинку" value={p.imageUrl} onChange={(e) => set('imageUrl', e.target.value)} required placeholder="/prizes/bear.webp или https://…" />
+      <div className="grid-2">
+        <Select label="Режим выдачи" value={p.withdrawMode ?? (p.type === 'NFT' ? 'MANUAL' : 'AUTO')} onChange={(e) => set('withdrawMode', e.target.value)} options={[['MANUAL', 'Вручную — подтверждает админ'], ['AUTO', 'Автоматически']]} />
+      </div>
+      {p.type === 'VIRTUAL' && p.withdrawable && p.withdrawMode === 'AUTO' && (
+        <TextArea label="Сообщение с товаром для авто-выдачи" value={p.deliveryText ?? ''} rows={4} maxLength={4000} onChange={(e) => set('deliveryText', e.target.value)} hint="Бот отправит этот текст покупателю после запроса на вывод. Не вставляйте сюда общий секретный ключ, если он должен быть уникальным для каждого покупателя." />
+      )}
+      {p.type === 'NFT' && <p className="muted" style={{ fontSize: 13 }}>Авто-выдача доступна только для конкретного NFT, добавленного по ссылке t.me/nft. Остальные NFT выдаются вручную.</p>}
       <div className="field">
         <label>На каких колёсах</label>
         <div className="row">
@@ -464,7 +531,7 @@ function NftByLink() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nft, setNft] = useState<P | null>(null);
-  const [w, setW] = useState<P>({ weightPpm: 1, premiumWeightPpm: 1, stock: 1 });
+  const [w, setW] = useState<P>({ weightPpm: 1, premiumWeightPpm: 1, stock: 1, inventoryOnly: false, coinValue: 100, starCost: 0, withdrawMode: 'MANUAL' });
   const load = async () => {
     setLoading(true);
     setError(null);
@@ -499,14 +566,29 @@ function NftByLink() {
               <p className="danger">Этот NFT уже есть в призах.</p>
             ) : (
               <>
-                <div className="grid-2" style={{ marginTop: 10 }}>
-                  <PercentInput label="Шанс на обычном колесе, %" value={w.weightPpm} maxPercent={100} onChange={(v) => setW({ ...w, weightPpm: v })} />
-                  <PercentInput label="Шанс на премиум-колесе, %" value={w.premiumWeightPpm} maxPercent={100} onChange={(v) => setW({ ...w, premiumWeightPpm: v })} />
-                  <NumberInput label="Количество" value={w.stock} onChange={(v) => setW({ ...w, stock: v ?? 1 })} min={0} />
-                </div>
-                <p className="muted" style={{ fontSize: 13 }}>Чтобы NFT отправился победителю сам, он должен лежать на подарочном аккаунте. Иначе заявка придёт в «Выводы», и подарок передаёте вы.</p>
+                <Check label="Добавить как фиксированный товар в копилку (без случайного выпадения)" checked={Boolean(w.inventoryOnly)} onChange={(v) => setW({ ...w, inventoryOnly: v })} />
+                {w.inventoryOnly ? (
+                  <>
+                    <div className="grid-2" style={{ marginTop: 10 }}>
+                      <NumberInput label="Цена за внутренние Stars" value={w.coinValue} min={0} onChange={(v) => setW({ ...w, coinValue: v ?? 0 })} />
+                      <NumberInput label="Цена через Telegram Stars" value={w.starCost} min={0} onChange={(v) => setW({ ...w, starCost: v ?? 0 })} />
+                      <NumberInput label="Количество" value={w.stock} onChange={(v) => setW({ ...w, stock: v ?? 1 })} min={1} />
+                      <Select label="Выдача" value={w.withdrawMode} onChange={(e) => setW({ ...w, withdrawMode: e.target.value })} options={[['MANUAL', 'Вручную — админ передаёт NFT'], ['AUTO', 'Автоматически с NFT-аккаунта']]} />
+                    </div>
+                    <p className="muted" style={{ fontSize: 13 }}>В каталог попадёт именно этот NFT по ссылке. Случайного выбора NFT при покупке нет. Для авто-выдачи он должен находиться на подключённом подарочном аккаунте.</p>
+                  </>
+                ) : (
+                  <>
+                    <div className="grid-2" style={{ marginTop: 10 }}>
+                      <PercentInput label="Шанс на обычном колесе, %" value={w.weightPpm} maxPercent={100} onChange={(v) => setW({ ...w, weightPpm: v })} />
+                      <PercentInput label="Шанс на премиум-колесе, %" value={w.premiumWeightPpm} maxPercent={100} onChange={(v) => setW({ ...w, premiumWeightPpm: v })} />
+                      <NumberInput label="Количество" value={w.stock} onChange={(v) => setW({ ...w, stock: v ?? 1 })} min={0} />
+                    </div>
+                    <p className="muted" style={{ fontSize: 13 }}>Для NFT-приза на колесе действует отдельный режим и ограничение выдачи. Для фиксированного товара используйте режим копилки.</p>
+                  </>
+                )}
                 <div className="row end">
-                  <Btn variant="gold" disabled={busy} onClick={async () => { const ok = await run(() => post('/admin/nft/import', { link, weightPpm: w.weightPpm ?? 0, premiumWeightPpm: w.premiumWeightPpm ?? 0, stock: w.stock ?? 1 }), 'NFT добавлен в призы', ['/admin/nft', '/admin/prizes', '/admin/wheel']); if (ok) { setNft(null); setLink(''); } }}>Добавить в призы</Btn>
+                  <Btn variant="gold" disabled={busy || (w.inventoryOnly && w.coinValue <= 0 && w.starCost <= 0)} onClick={async () => { const ok = await run(() => post('/admin/nft/import', { link, weightPpm: w.inventoryOnly ? 0 : (w.weightPpm ?? 0), premiumWeightPpm: w.inventoryOnly ? 0 : (w.premiumWeightPpm ?? 0), stock: w.stock ?? 1, ...(w.inventoryOnly ? { inventoryOnly: true, wheels: [], coinValue: w.coinValue ?? 0, starCost: w.starCost ?? 0, withdrawMode: w.withdrawMode } : {}) }), w.inventoryOnly ? 'Конкретный NFT добавлен в копилку' : 'NFT добавлен в призы', ['/admin/nft', '/admin/prizes', '/admin/wheel']); if (ok) { setNft(null); setLink(''); setW({ weightPpm: 1, premiumWeightPpm: 1, stock: 1, inventoryOnly: false, coinValue: 100, starCost: 0, withdrawMode: 'MANUAL' }); } }}>{w.inventoryOnly ? 'Добавить NFT в копилку' : 'Добавить в призы'}</Btn>
                 </div>
               </>
             )}
