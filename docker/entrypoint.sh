@@ -53,6 +53,12 @@ log info "database: $DATABASE_URL"
 
 cd /usr/src/app 2>/dev/null || cd "$APP_DIR"
 
+# 3c. Том стёрт (база пропала) — достаём последний бэкап из закреплённого сообщения в Telegram.
+if [ "$DB_FILE" != "$DATABASE_URL" ] && [ ! -f "$DB_FILE" ] && [ -n "${BOT_TOKEN:-}" ] && [ -f dist/cli/restore-backup.js ]; then
+  log warn "database file missing: trying to restore from Telegram backup"
+  node dist/cli/restore-backup.js || { log error "restore failed, not starting with an empty database"; exit 1; }
+fi
+
 # 4. Миграции (идемпотентно: применяются только новые).
 log info "prisma migrate deploy"
 ./node_modules/.bin/prisma migrate deploy --schema prisma/schema.prisma

@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from './storage.service';
 import { EventsService } from '../common/events.service';
 import { loadEnv } from '../config/env';
+import { TG_MAX_BYTES, deleteMessage, sendBackup } from './tg-backup';
 
 /**
  * Бэкап SQLite: консистентный снимок `VACUUM INTO` (работает при WAL без остановки),
@@ -24,7 +25,7 @@ export class BackupService {
     private readonly events: EventsService,
   ) {}
 
-  async run(reason: 'daily' | 'manual'): Promise<{ file: string; size: number; uploaded: boolean }> {
+  async run(reason: 'daily' | 'manual' | 'auto' | 'shutdown'): Promise<{ file: string; size: number; uploaded: boolean }> {
     if (!this.prisma.isSqlite) throw new Error('Бэкап из приложения поддерживается для SQLite; для PostgreSQL используйте бэкапы провайдера');
     if (this.running) throw new Error('Бэкап уже выполняется');
     this.running = true;
@@ -43,6 +44,7 @@ export class BackupService {
         await this.storage.uploadPrivate(`backups/app-${ts}.db.gz`, gz, 'application/gzip');
         uploaded = true;
       }
+      if (await this.pushToTelegram(`app-${ts}.db.gz`, gz, reason)) uploaded = true;
       await this.prune(dir);
       this.logger.log({ msg: 'backup done', reason, size: gz.length, uploaded });
       await this.prisma.systemMeta.upsert({ where: { key: 'lastBackup' }, create: { key: 'lastBackup', value: JSON.stringify({ at: new Date(), size: gz.length, uploaded, reason }) }, update: { value: JSON.stringify({ at: new Date(), size: gz.length, uploaded, reason }) } });
@@ -53,6 +55,41 @@ export class BackupService {
     } finally {
       this.running = false;
     }
+  }
+
+  /** Копия в личку админам (закрепляется) — для автовосстановления, когда том данных стёрт. Хранится 3 последних. */
+  private async pushToTelegram(name: string, gz: Buffer, reason: string): Promise<boolean> {
+    const token = this.env.BOT_TOKEN;
+    if (!token || this.env.ADMIN_IDS.length === 0) return false;
+    if (gz.length > TG_MAX_BYTES) {
+      this.events.emit('alert', { kind: 'backup_failed', text: 'Бэкап БД больше 49 МБ и не влезает в Telegram: подключите S3 или Postgres' });
+      return false;
+    }
+    const prev = await this.prisma.systemMeta.findUnique({ where: { key: 'tgBackup' } });
+    let sent: { chatId: string; messageId: number }[] = [];
+    try {
+      sent = (JSON.parse(prev?.value ?? '[]') as { chatId: string; messageId: number }[]) ?? [];
+    } catch {
+      sent = [];
+    }
+    let ok = false;
+    for (const chatId of this.env.ADMIN_IDS) {
+      try {
+        const messageId = await sendBackup(token, chatId, name, gz, `Бэкап БД · ${reason} · ${new Date().toISOString()}`);
+        sent.push({ chatId, messageId });
+        ok = true;
+        break;
+      } catch (err) {
+        this.logger.warn({ msg: 'telegram backup failed', chatId, error: String((err as Error)?.message ?? err) });
+      }
+    }
+    if (!ok) {
+      this.events.emit('alert', { kind: 'backup_failed', text: 'Бэкап в Telegram не отправлен: админу нужно написать боту /start' });
+      return false;
+    }
+    for (const old of sent.splice(0, Math.max(0, sent.length - 3))) await deleteMessage(token, old.chatId, old.messageId);
+    await this.prisma.systemMeta.upsert({ where: { key: 'tgBackup' }, create: { key: 'tgBackup', value: JSON.stringify(sent) }, update: { value: JSON.stringify(sent) } });
+    return true;
   }
 
   private async prune(dir: string, keep = 7) {

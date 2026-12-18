@@ -6,6 +6,8 @@ import { features, loadEnv } from './config/env';
 import { JsonLogger } from './common/json-logger';
 import { LifecycleService } from './common/lifecycle.service';
 import { mountStatic } from './static';
+import { BackupService } from './system/backup.service';
+import { PrismaService } from './prisma/prisma.service';
 import express from 'express';
 
 async function bootstrap() {
@@ -45,6 +47,14 @@ async function bootstrap() {
     // 1) Дожидаемся текущей критичной работы (например, отправки подарка).
     const drained = await lifecycle.drain(env.SHUTDOWN_TIMEOUT_MS);
     if (!drained) logger.warn({ msg: 'in-flight work did not finish before timeout' }, 'Bootstrap');
+    // 1b) Последний бэкап БД в Telegram, чтобы изменения до передеплоя не потерялись.
+    try {
+      if (app.get(PrismaService).isSqlite && env.BOT_TOKEN) {
+        await Promise.race([app.get(BackupService).run('shutdown'), new Promise((r) => setTimeout(r, 15_000))]);
+      }
+    } catch (err) {
+      logger.warn({ msg: 'shutdown backup failed', error: String((err as Error)?.message ?? err) }, 'Bootstrap');
+    }
     // 2) Закрываем модули (OnModuleDestroy/OnApplicationShutdown: юзербот, очереди, БД).
     await app.close();
     logger.log({ msg: 'shutdown complete', signal }, 'Bootstrap');

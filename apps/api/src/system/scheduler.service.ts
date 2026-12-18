@@ -8,6 +8,7 @@ import { KvService } from '../common/kv.service';
 import { GiveawaysService } from '../giveaways/giveaways.service';
 import { GiftAccountService } from '../gifts/gift-account.service';
 import { loadEnv } from '../config/env';
+import { stat } from 'node:fs/promises';
 import { addDays, dayKey } from '../common/util';
 
 /** Периодические задачи в одном процессе (без внешнего cron). */
@@ -34,6 +35,7 @@ export class SchedulerService implements OnModuleInit, OnApplicationShutdown {
     this.every(10 * 60_000, 'ban-expiry', () => this.expireBans());
     this.every(15 * 60_000, 'triggers', () => this.triggers.run());
     this.every(5 * 60_000, 'daily-backup', () => this.dailyBackup());
+    this.every(10 * 60_000, 'auto-backup', () => this.autoBackup());
     this.every(6 * 3_600_000, 'cleanup', () => this.cleanup());
     this.every(30_000, 'giveaways', () => this.giveaways.tick());
     // Баланс Stars подарочного аккаунта обновляется сам (виден в админке).
@@ -53,6 +55,19 @@ export class SchedulerService implements OnModuleInit, OnApplicationShutdown {
     }, ms);
     t.unref();
     this.timers.push(t);
+  }
+
+  private lastAutoBackup = 0;
+
+  /** Бэкап в Telegram каждые 10 минут, если база менялась с прошлого раза. */
+  private async autoBackup() {
+    if (!this.prisma.isSqlite || !this.env.BOT_TOKEN) return;
+    const file = this.env.DATABASE_URL.slice('file:'.length);
+    let changed = 0;
+    for (const f of [file, `${file}-wal`]) changed = Math.max(changed, await stat(f).then((s) => s.mtimeMs, () => 0));
+    if (changed <= this.lastAutoBackup) return;
+    await this.lifecycle.track(this.backup.run('auto'));
+    this.lastAutoBackup = Date.now();
   }
 
   private async dailyBackup() {
