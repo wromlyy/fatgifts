@@ -97,13 +97,14 @@ export class AdminOpsController {
   @RequirePerm('withdrawals.manage')
   async markSent(@Param('id') id: string, @Body() body: unknown, @CurrentAdmin() admin: AdminPrincipal) {
     const { starsCost } = z.object({ starsCost: z.number().int().min(0).default(0) }).parse(body ?? {});
-    const w = await this.prisma.withdrawalRequest.findUniqueOrThrow({ where: { id } });
+    const w = await this.prisma.withdrawalRequest.findUniqueOrThrow({ where: { id }, include: { prize: true } });
     if (!['PENDING', 'PROCESSING'].includes(w.status)) throw Errors.notAllowed('Заявка уже обработана');
-    await this.prisma.$transaction([
-      this.prisma.giftDispatch.create({ data: { withdrawalId: id, attempt: w.attempts + 1, dispatchKey: `${id}:manual:${Date.now()}`, sender: 'MANUAL', status: 'SENT', starsCost, startedAt: new Date(), finishedAt: new Date() } }),
-      this.prisma.withdrawalRequest.update({ where: { id }, data: { status: 'SENT', sentAt: new Date(), handledBy: admin.telegramId, requiresManual: false, userMessage: null } }),
-      this.prisma.inventoryItem.update({ where: { id: w.inventoryItemId }, data: { status: 'WITHDRAWN' } }),
-    ]);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.giftDispatch.create({ data: { withdrawalId: id, attempt: w.attempts + 1, dispatchKey: `${id}:manual:${Date.now()}`, sender: 'MANUAL', status: 'SENT', starsCost, startedAt: new Date(), finishedAt: new Date() } });
+      await tx.withdrawalRequest.update({ where: { id }, data: { status: 'SENT', sentAt: new Date(), handledBy: admin.telegramId, requiresManual: false, userMessage: null } });
+      await tx.inventoryItem.update({ where: { id: w.inventoryItemId }, data: { status: 'WITHDRAWN' } });
+      if (w.prize.type === 'NFT' && w.prize.nftSlug) await tx.prize.update({ where: { id: w.prizeId }, data: { stock: 0, enabled: false } });
+    });
     await this.audit.admin(admin, 'withdrawals.mark_sent', id, { starsCost });
     this.events.emit('withdrawal.updated', { withdrawalId: id, userId: w.userId, status: 'SENT' });
     return { ok: true };
