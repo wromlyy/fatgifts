@@ -263,7 +263,7 @@ export async function demoFetch<T>(method: string, path: string, body?: unknown)
     case 'GET /profile':
       return out({ me: me(), withdrawals: state.withdrawals, giftWins: state.totalWins });
     case 'GET /gift-shop':
-      return out({ enabled: true, balance: 120, items: [{ id: 'item_random_nft', name: 'Рандом NFT', imageUrl: '/shop/random-nft.png', price: 500 }], gifts: [{ id: 'demo1', emoji: '🧸', price: 15, remaining: null }, { id: 'demo2', emoji: '💝', price: 15, remaining: null }, { id: 'demo3', emoji: '🚀', price: 50, remaining: 1200 }], history: [] });
+      return out({ enabled: true, balance: 120, items: [{ id: 'item_random_nft', type: 'NFT', mode: 'MANUAL', name: 'Рандом NFT', imageUrl: '/shop/random-nft.png', price: 500 }], gifts: [{ id: 'demo1', emoji: '🧸', price: 15, remaining: null }, { id: 'demo2', emoji: '💝', price: 15, remaining: null }, { id: 'demo3', emoji: '🚀', price: 50, remaining: 1200 }], history: [] });
     case 'POST /gift-shop/buy':
       return out({ id: 'demo', giftId: b.giftId, priceStars: 15, status: 'SENT', createdAt: new Date().toISOString() });
     case 'GET /feed':

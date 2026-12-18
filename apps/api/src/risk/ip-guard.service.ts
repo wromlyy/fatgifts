@@ -31,38 +31,46 @@ export class IpGuardService {
     return Boolean(await this.prisma.adminUser.findFirst({ where: { telegramId, enabled: true }, select: { id: true } }));
   }
 
-  /** Вызывается при каждом входе в Mini App. banned=true — вход надо отклонить. */
-  async onLogin(user: User, rawIp: string | null, deviceHash: string | null): Promise<{ banned: boolean }> {
+  /** Вызывается при каждом входе в Mini App. Совпадение IP не меняет статус игрока. */
+  async onLogin(user: User, rawIp: string | null, deviceHash: string | null): Promise<void> {
     const ip = normalizeIp(rawIp);
     await this.prisma.loginEvent.create({ data: { userId: user.id, ip, deviceHash } }).catch((err) => this.logger.warn({ msg: 'loginEvent failed', error: String(err) }));
-    if (user.registrationIp || !ip) return { banned: false };
+    if (!isPrivateIp(user.registrationIp) || !ip || isPrivateIp(ip)) return;
     await this.prisma.user.update({ where: { id: user.id }, data: { registrationIp: ip } });
 
     const cfg = await this.settings.get('ipGuard');
     const since = new Date(Date.now() - Math.max(1, cfg.windowHours) * 3_600_000);
     // Только настоящая новая регистрация: старые аккаунты, впервые получившие registrationIp после обновления, не наказываем.
-    if (user.createdAt < since || isPrivateIp(ip)) return { banned: false };
+    if (user.createdAt < since) return;
 
     const countOnIp = await this.prisma.user.count({ where: { registrationIp: ip, createdAt: { gte: since } } });
     const decision = decideIp(cfg, { ip, isAdmin: await this.isAdmin(user.telegramId), countOnIp });
-    if (decision.kind !== 'BAN' && decision.kind !== 'FLAG') return { banned: false };
+    if (decision.kind !== 'FLAG') return;
+    await this.audit.event('IP_GUARD_FLAG', { ip, count: countOnIp }, { userId: user.id, severity: 'WARN' });
+    await this.notify.alertAdmins(`ipguard:${ip}`, `⚠️ С IP ${ip} зарегистрировано ${countOnIp} аккаунтов за ${cfg.windowHours} ч. Возможна общая сеть. Проверьте входы вручную.`).catch(() => undefined);
+  }
 
-    if (decision.kind === 'FLAG') {
-      await this.prisma.user.update({ where: { id: user.id }, data: { status: 'SUSPICIOUS' } });
-      await this.audit.event('IP_GUARD_FLAG', { ip, count: countOnIp }, { userId: user.id, severity: 'WARN' });
-      await this.notify.alertAdmins(`ipguard:${ip}`, `⚠️ С одного IP ${ip} зарегистрировано ${countOnIp} аккаунтов за ${cfg.windowHours} ч. Новый аккаунт помечен как подозрительный.`).catch(() => undefined);
-      return { banned: false };
-    }
-
-    const ids = [user.id];
-    if (cfg.banAll) {
-      const others = await this.prisma.user.findMany({ where: { registrationIp: ip, createdAt: { gte: since }, id: { not: user.id }, status: { not: 'BANNED' } }, select: { id: true, telegramId: true } });
-      for (const o of others) if (!(await this.isAdmin(o.telegramId))) ids.push(o.id);
-    }
-    await this.banUsers(ids, 'system');
-    await this.audit.event('IP_GUARD_BAN', { ip, count: countOnIp, banned: ids.length }, { userId: user.id, severity: 'WARN' });
-    await this.notify.alertAdmins(`ipguard:${ip}`, `🚫 С одного IP ${ip} зарегистрировано ${countOnIp} аккаунтов за ${cfg.windowHours} ч (лимит ${cfg.maxAccountsPerIp}). Забанено: ${ids.length}.`).catch(() => undefined);
-    return { banned: true };
+  // У ручных банов по IP та же причина. Проверяем автора и все действующие блокировки.
+  async liftAutomaticBans(by: string) {
+    const automatic = { kind: 'BAN', reason: IP_BAN_REASON, createdBy: 'system', liftedAt: null };
+    return this.prisma.$transaction(async (tx) => {
+      const where = {
+        status: 'BANNED', banReason: IP_BAN_REASON,
+        bans: {
+          some: automatic,
+          none: { kind: 'BAN', liftedAt: null, OR: [{ createdBy: { not: 'system' } }, { reason: { not: IP_BAN_REASON } }] },
+        },
+      };
+      const users = await tx.user.findMany({ where, select: { id: true }, take: 500 });
+      if (!users.length) return 0;
+      const ids = users.map((u) => u.id);
+      const result = await tx.user.updateMany({
+        where: { ...where, id: { in: ids } },
+        data: { status: 'ACTIVE', banReason: null, bannedUntil: null },
+      });
+      await tx.ban.updateMany({ where: { ...automatic, userId: { in: ids } }, data: { liftedAt: new Date(), liftedBy: by } });
+      return result.count;
+    });
   }
 
   async banUsers(ids: string[], by: string) {

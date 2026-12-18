@@ -1,18 +1,16 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { AdminGuard, AdminPrincipal, CurrentAdmin, RequirePerm } from '../admin/admin-auth';
+import { AdminGuard, AdminPrincipal, CurrentAdmin, Critical, RequirePerm } from '../admin/admin-auth';
 import { AuditService } from '../common/audit.service';
 import { SettingsService } from '../settings/settings.service';
 import { IpGuardService } from './ip-guard.service';
-import { normalizeIp } from './ip-guard.core';
+import { normalizeIp, isPrivateIp } from './ip-guard.core';
 
-const IpBody = z.object({ ip: z.string().min(2).max(64) });
+const IpBody = z.object({ ip: z.string().min(2).max(64).refine((ip) => !isPrivateIp(ip)) });
 const SettingsBody = z.object({
   enabled: z.boolean().optional(),
   maxAccountsPerIp: z.number().int().min(1).max(1000).optional(),
   windowHours: z.number().int().min(1).max(24 * 365).optional(),
-  action: z.enum(['BAN', 'FLAG']).optional(),
-  banAll: z.boolean().optional(),
   whitelist: z.array(z.string().min(2).max(64)).max(500).optional(),
 });
 
@@ -38,7 +36,17 @@ export class AdminIpController {
     return this.guard.forUser(id);
   }
 
+  @Post('lift-automatic')
+  @Critical()
+  @RequirePerm('users.ban')
+  async liftAutomatic(@CurrentAdmin() admin: AdminPrincipal) {
+    const count = await this.guard.liftAutomaticBans(admin.telegramId);
+    await this.audit.admin(admin, 'ip.liftAutomatic', null, { count });
+    return { count };
+  }
+
   @Post('ban')
+  @Critical()
   @RequirePerm('users.ban')
   async ban(@Body() body: unknown, @CurrentAdmin() admin: AdminPrincipal) {
     const ip = normalizeIp(IpBody.parse(body ?? {}).ip)!;

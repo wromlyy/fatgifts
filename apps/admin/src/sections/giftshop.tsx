@@ -17,6 +17,7 @@ const STATUS: Record<string, [string, 'ok' | 'bad' | undefined]> = {
 export function GiftShop() {
   const { data } = useGet<X>('/admin/gift-shop');
   const { busy, run } = useAct();
+  const [uploading, setUploading] = useState(false);
   const [cfg, setCfg] = useState<X | null>(null);
   useEffect(() => {
     if (data?.settings) setCfg(data.settings);
@@ -37,13 +38,17 @@ export function GiftShop() {
   const onFile = async (i: number, f?: File) => {
     if (!f) return;
     try {
-      setItem(i, { imageUrl: await upload(f, 'prizes') });
+      setUploading(true);
+      const imageUrl = await upload(f, 'prizes');
+      setCfg((prev: X) => ({ ...prev, customItems: prev.customItems.map((it: X) => it.id === items[i].id ? { ...it, imageUrl } : it) }));
       toast('Картинка загружена, нажмите «Сохранить»');
     } catch (e) {
       toast((e as Error).message, true);
+    } finally {
+      setUploading(false);
     }
   };
-  const addItem = () => setItems([...items, { id: `item_${Date.now().toString(36)}`.slice(0, 24), name: 'Новый приз', imageUrl: '', priceStars: 100, mode: 'MANUAL', enabled: true, buyerText: 'Вы купили приз. Спасибо!' }]);
+  const addItem = () => setItems([...items, { id: `p_${Date.now().toString(36)}`, name: 'Новый товар', type: '', telegramGiftId: '', imageUrl: '', priceStars: 100, mode: 'MANUAL', enabled: true, buyerText: '' }]);
   const itemName = (giftId: string) => items.find((it) => `item_${it.id}` === giftId)?.name;
   const save = () => run(() => put('/admin/gift-shop/settings', cfg), 'Настройки магазина сохранены', ['/admin/gift-shop']);
 
@@ -55,7 +60,7 @@ export function GiftShop() {
         <Stat label="Подарков в каталоге" value={data.gifts.length} />
         <Stat label="Покупок (последние)" value={data.history.length} />
       </div>
-      <Card title="Настройки" actions={<Btn variant="gold" disabled={busy} onClick={save}>Сохранить</Btn>}>
+      <Card title="Настройки" actions={<Btn variant="gold" disabled={busy || uploading} onClick={save}>Сохранить</Btn>}>
         <p className="muted">Игрок платит звёздами со своего баланса, а Telegram списывает Stars с баланса бота. Если у бота не хватит Stars, покупка не пройдёт, звёзды вернутся игроку, а админам придёт уведомление.</p>
         <Check label="Магазин открыт для игроков" checked={Boolean(cfg.enabled)} onChange={(v) => setCfg({ ...cfg, enabled: v })} />
         <div className="row">
@@ -63,25 +68,32 @@ export function GiftShop() {
           <NumberInput label="Покупок в день на игрока" value={cfg.dailyLimitPerUser} min={0} onChange={(v) => setCfg({ ...cfg, dailyLimitPerUser: Math.max(0, Math.round(v ?? 0)) })} />
         </div>
       </Card>
-      <Card title="Призы магазина (свои)" actions={<><Btn onClick={addItem}>Добавить приз</Btn><Btn variant="gold" disabled={busy} onClick={save}>Сохранить</Btn></>}>
-        <p className="muted">Свой приз: картинка, цена в звёздах и текст, который бот отправит покупателю. Ручная выдача: вам придёт уведомление, а в «Истории покупок» появятся кнопки «Выдано» / «Отклонить». Автоматическая: текст уходит покупателю сразу и покупка закрывается.</p>
-        {items.length === 0 && <p className="muted">Своих призов пока нет.</p>}
+      <Card title="Товары в инвентаре" actions={<><Btn onClick={addItem}>Добавить товар</Btn><Btn variant="gold" disabled={busy || uploading} onClick={save}>Сохранить</Btn></>}>
+        <p className="muted">Игрок платит звёздами с баланса. Для NFT с конкретным номером выберите ручную выдачу и обработайте заявку в истории покупок. Автовыдача отправляет обычный подарок из каталога Telegram за Stars бота.</p>
+        {items.length === 0 && <p className="muted">Своих товаров пока нет.</p>}
         {items.map((it, i) => (
           <div key={it.id} className="stack" style={{ borderTop: '1px solid var(--c-line, #3a3a3c)', paddingTop: 12 }}>
             <div className="row" style={{ alignItems: 'center' }}>
-              <span style={{ width: 72, height: 72, borderRadius: 12, background: '#2c2c2e', display: 'grid', placeItems: 'center', flex: 'none' }}>
+              <span style={{ width: 72, height: 72, borderRadius: 12, display: 'grid', placeItems: 'center', flex: 'none' }}>
                 {it.imageUrl ? <img src={it.imageUrl} alt="Предпросмотр" width={64} height={64} style={{ objectFit: 'contain' }} /> : <span className="muted" style={{ fontSize: 12 }}>нет</span>}
               </span>
-              <label className="btn btn-sm" htmlFor={`shop-file-${i}`}>Загрузить картинку</label>
-              <input id={`shop-file-${i}`} type="file" accept="image/png,image/jpeg,image/webp,image/gif" style={{ position: 'absolute', left: -10000 }} onChange={(e) => onFile(i, e.target.files?.[0])} />
+              <label className="btn btn-sm" htmlFor={`shop-file-${i}`}>Иконка без фона (PNG, WebP)</label>
+              <input id={`shop-file-${i}`} type="file" disabled={uploading} accept="image/png,image/jpeg,image/webp,image/gif" style={{ position: 'absolute', left: -10000 }} onChange={(e) => onFile(i, e.target.files?.[0])} />
               <Check label="Продаётся" checked={Boolean(it.enabled)} onChange={(v) => setItem(i, { enabled: v })} />
               <Btn variant="danger" onClick={() => setItems(items.filter((_, k) => k !== i))}>Удалить</Btn>
             </div>
             <div className="row">
-              <Input label="Название" value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} />
+              <Input label="Тип" maxLength={32} placeholder="NFT, подарок…" value={it.type ?? ''} onChange={(e) => setItem(i, { type: e.target.value })} />
+              <Input label="Название" maxLength={64} value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} />
               <NumberInput label="Цена, звёзд" value={it.priceStars} min={1} onChange={(v) => setItem(i, { priceStars: Math.max(1, Math.round(v ?? 1)) })} />
-              <Select label="Выдача" value={it.mode} onChange={(e) => setItem(i, { mode: e.target.value })} options={[['MANUAL', 'Ручная (выдаёт админ)'], ['AUTO', 'Автоматическая (сразу)']]} />
+              <Select label="Выдача" value={it.mode} onChange={(e) => setItem(i, { mode: e.target.value })} options={[['MANUAL', 'Ручная (выдаёт админ)'], ['GIFT', 'Автовыдача по ID подарка'], ['AUTO', 'Только сообщение в боте']]} />
             </div>
+            {it.mode === 'GIFT' && (
+              <div className="row">
+                <Input label="ID подарка Telegram" inputMode="numeric" maxLength={20} value={it.telegramGiftId ?? ''} onChange={(e) => setItem(i, { telegramGiftId: e.target.value.trim() })} hint="Укажите ID или выберите подарок из списка" />
+                <Select label="Подарок и расход бота" value={it.telegramGiftId ?? ''} onChange={(e) => setItem(i, { telegramGiftId: e.target.value })} options={[[ '', 'Выберите подарок' ], ...data.gifts.map((g: X): [string, string] => [g.id, `${g.emoji ?? '🎁'} · ${g.starCount} ⭐ · ${g.id}`])]} />
+              </div>
+            )}
             <Input label="…или ссылка на картинку" value={it.imageUrl} onChange={(e) => setItem(i, { imageUrl: e.target.value })} placeholder="/shop/random-nft.png или https://…" />
             <TextArea label="Текст покупателю после покупки" value={it.buyerText} rows={4} onChange={(e) => setItem(i, { buyerText: e.target.value })} hint="Бот отправит его в личку сразу после покупки" />
           </div>

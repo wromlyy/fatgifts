@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const here = fileURLToPath(new URL('.', import.meta.url));
 const path = ['../dist/risk/ip-guard.core.js', '../dist/src/risk/ip-guard.core.js'].find((p) => existsSync(here + p));
-const { decideIp, isPrivateIp, clientIp } = require(path);
+const { decideIp, isPrivateIp, requestIp } = require(path);
 
 const cfg = { enabled: true, maxAccountsPerIp: 3, windowHours: 24, action: 'BAN', banAll: false, whitelist: [] };
 
@@ -23,11 +23,11 @@ function register(ip, n, { admins = [] } = {}) {
   return accounts;
 }
 
-test('4 регистрации с одного IP при лимите 3 — четвёртый в бане с причиной multiaccount_ip', () => {
-  const a = register('203.0.113.7', 4);
-  assert.deepEqual(a.slice(0, 3).map((x) => x.status), ['ACTIVE', 'ACTIVE', 'ACTIVE']);
-  assert.equal(a[3].status, 'BANNED');
-  assert.equal(a[3].reason, 'multiaccount_ip');
+test('даже старый режим BAN + banAll только уведомляет при общем IP', () => {
+  const a = register('203.0.113.7', 100);
+  assert.ok(a.every((x) => x.status === 'ACTIVE'));
+  assert.equal(a[3].d.kind, 'FLAG');
+  assert.equal(decideIp({ ...cfg, banAll: true }, { ip: '203.0.113.7', isAdmin: false, countOnIp: 100 }).kind, 'FLAG');
 });
 
 test('админ не банится даже сверх лимита', () => {
@@ -50,8 +50,26 @@ test('whitelist и режим FLAG', () => {
   assert.equal(decideIp({ ...cfg, enabled: false }, { ip: '203.0.113.7', isAdmin: false, countOnIp: 9 }).kind, 'SKIP');
 });
 
-test('за туннелем IP берётся из X-Forwarded-For', () => {
-  assert.equal(clientIp('127.0.0.1', '198.51.100.4, 10.0.0.1'), '198.51.100.4');
-  assert.equal(clientIp('::ffff:203.0.113.9', undefined), '203.0.113.9');
-  assert.equal(clientIp('127.0.0.1', undefined), '127.0.0.1');
+test('разные клиенты за двумя прокси, поддельные и неполные заголовки', () => {
+  const express = require('express');
+  const app = express();
+  app.set('trust proxy', 2);
+  app.set('client ip header', 'x-forwarded-for');
+  const req = Object.create(app.request);
+  req.socket = { remoteAddress: '10.0.0.1' };
+  const read = (xff) => {
+    req.headers = { 'x-forwarded-for': xff, 'cf-connecting-ip': '1.1.1.1' };
+    return requestIp(req);
+  };
+  assert.equal(read('9.9.9.9, 203.0.113.4, 198.51.100.5'), '203.0.113.4');
+  assert.equal(read('::ffff:203.0.113.6, 198.51.100.5'), '203.0.113.6');
+  assert.equal(read('198.51.100.5'), null);
+  assert.equal(read('unknown, 198.51.100.5'), null);
+  assert.equal(read('10.1.1.1, 198.51.100.5'), null);
+  app.set('client ip header', 'x-real-ip');
+  req.headers = { 'x-real-ip': '[2001:db8::1]:443' };
+  assert.equal(requestIp(req), '2001:db8::1');
+  app.set('trust proxy', 0);
+  req.socket.remoteAddress = '8.8.8.8';
+  assert.equal(requestIp(req), '8.8.8.8');
 });

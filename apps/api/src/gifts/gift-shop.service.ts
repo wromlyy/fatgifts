@@ -75,7 +75,7 @@ export class GiftShopService {
   }
 
   /** Каталог с ценами и признаком «продаётся». forAdmin — показать и выключенные. */
-  async catalog(forAdmin = false): Promise<{ enabled: boolean; gifts: ShopGift[] }> {
+  async catalog(forAdmin = false): Promise<{ enabled: boolean; gifts: ShopGift[]; items: { id: string; name: string; type?: string; imageUrl: string; price: number; mode: string; enabled: boolean }[] }> {
     const cfg = await this.settings.get('giftShop');
     let raw: TgGift[] = [];
     try {
@@ -99,7 +99,7 @@ export class GiftShopService {
       .sort((a, b) => a.price - b.price);
     const items = (cfg.customItems ?? [])
       .filter((i) => forAdmin || i.enabled)
-      .map((i) => ({ id: `item_${i.id}`, name: i.name, imageUrl: i.imageUrl, price: i.priceStars, mode: i.mode, enabled: i.enabled }));
+      .map((i) => ({ id: `item_${i.id}`, name: i.name, type: i.type, imageUrl: i.imageUrl, price: i.priceStars, mode: i.mode, enabled: i.enabled }));
     return { enabled: cfg.enabled, gifts, items };
   }
 
@@ -149,14 +149,19 @@ export class GiftShopService {
     const today = await this.prisma.giftPurchase.count({ where: { userId, status: { not: 'FAILED' }, createdAt: { gte: startOfUtcDay(new Date()) } } });
     if (today >= cfg.dailyLimitPerUser) throw Errors.withdrawDenied('Лимит покупок на сегодня исчерпан');
 
-    if (giftId.startsWith('item_')) return this.buyItem(user, giftId, key, cfg);
+    const item = cfg.customItems?.find((i) => i.enabled && `item_${i.id}` === giftId);
+    if (giftId.startsWith('item_') && !item) throw Errors.notFound('Товар');
+    if (item && item.mode !== 'GIFT') return this.buyItem(user, giftId, key, cfg);
 
-    const { gifts } = await this.catalog(false);
-    const gift = gifts.find((g) => g.id === giftId);
-    if (!gift) throw Errors.notFound('Подарок');
+    // В истории остаётся код товара. ID для sendGift и цена берутся только из настроек.
+    const { gifts } = await this.catalog(Boolean(item));
+    const targetId = item ? item.telegramGiftId : giftId;
+    const gift = gifts.find((g) => g.id === targetId);
+    if (!gift) throw Errors.notAllowed('Подарок сейчас недоступен в Telegram');
+    const price = item?.priceStars ?? gift.price;
 
     try {
-      const { purchase } = await buyCore(
+      const { purchase, duplicate } = await buyCore(
         {
           findByKey: (k) => this.prisma.giftPurchase.findUnique({ where: { idempotencyKey: k } }) as Promise<PurchaseRow | null>,
           debit: (uid, price, gid, k) =>
@@ -165,8 +170,8 @@ export class GiftShopService {
               if (r.count === 0) return null;
               return tx.giftPurchase.create({ data: { userId: uid, giftId: gid, priceStars: price, status: 'PENDING', idempotencyKey: k } });
             }),
-          sendGift: async (tg, gid) => {
-            await this.api.sendGift({ user_id: Number(tg), gift_id: gid });
+          sendGift: async (tg) => {
+            await this.api.sendGift({ user_id: Number(tg), gift_id: gift.id });
           },
           markSent: async (id) => {
             await this.prisma.giftPurchase.update({ where: { id }, data: { status: 'SENT' } });
@@ -178,13 +183,15 @@ export class GiftShopService {
             ]);
           },
         },
-        { userId, telegramId: user.telegramId, giftId, price: gift.price, key },
+        { userId, telegramId: user.telegramId, giftId, price, key },
       );
-      await this.audit.event('GIFT_SHOP_SENT', { giftId, price: gift.price, purchaseId: purchase.id }, { userId });
+      if (duplicate) return purchase;
+      if (item?.buyerText?.trim()) await this.notify.toUser(user.telegramId, item.buyerText.trim()).catch(() => undefined);
+      await this.audit.event('GIFT_SHOP_SENT', { giftId, telegramGiftId: gift.id, price, purchaseId: purchase.id }, { userId });
       return purchase;
     } catch (e) {
       if (e instanceof GiftShopError) {
-        await this.audit.event('GIFT_SHOP_FAILED', { giftId, price: gift.price, code: e.code }, { userId, severity: e.code === 'INSUFFICIENT' ? 'INFO' : 'WARN' });
+        await this.audit.event('GIFT_SHOP_FAILED', { giftId, price, code: e.code }, { userId, severity: e.code === 'INSUFFICIENT' ? 'INFO' : 'WARN' });
         if (e.code === 'BOT_NO_STARS') {
           await this.notify.alertAdmins('gift_shop', '⚠️ Магазин подарков: у бота закончились Stars. Пополните баланс бота, иначе покупки не проходят (звёзды игрокам возвращаются).').catch(() => undefined);
         }

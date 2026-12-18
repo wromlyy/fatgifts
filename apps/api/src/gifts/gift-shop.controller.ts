@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nest
 import { z } from 'zod';
 import type { User } from '@prisma/client';
 import { CurrentUser, UserGuard } from '../auth/guards';
-import { AdminGuard, AdminPrincipal, CurrentAdmin } from '../admin/admin-auth';
+import { AdminGuard, AdminPrincipal, CurrentAdmin, RequirePerm } from '../admin/admin-auth';
 import { RateLimit } from '../common/rate-limit';
 import { AuditService } from '../common/audit.service';
 import { SettingsService } from '../settings/settings.service';
@@ -14,10 +14,12 @@ const ItemBody = z.object({
   name: z.string().trim().min(1).max(64),
   imageUrl: z.string().trim().max(1024),
   priceStars: z.number().int().min(1).max(1_000_000),
-  mode: z.enum(['AUTO', 'MANUAL']),
+  mode: z.enum(['AUTO', 'MANUAL', 'GIFT']),
+  type: z.string().trim().max(32).optional(),
+  telegramGiftId: z.string().trim().optional(),
   enabled: z.boolean(),
   buyerText: z.string().max(3500),
-});
+}).refine((i) => i.mode !== 'GIFT' || /^[1-9]\d{0,19}$/.test(i.telegramGiftId ?? ''), 'Укажите числовой ID подарка Telegram');
 const SettingsBody = z.object({
   customItems: z
     .array(ItemBody)
@@ -53,6 +55,7 @@ export class GiftShopController {
 /** Админка магазина: каталог (включая непродаваемые), настройки, история, баланс бота. */
 @Controller('admin/gift-shop')
 @UseGuards(AdminGuard)
+@RequirePerm('withdrawals.manage')
 export class AdminGiftShopController {
   constructor(
     private readonly shop: GiftShopService,

@@ -2,13 +2,15 @@
  * Все настраиваемые параметры игры. Хранятся в таблице Setting (key -> JSON),
  * значения по умолчанию — здесь. Админка редактирует их без выкатки кода.
  */
-/** Свой приз магазина (не подарок Telegram). AUTO — текст покупателю уходит сразу; MANUAL — выдаёт админ вручную. */
+/** GIFT отправляет подарок Telegram, MANUAL создаёт заявку, AUTO отправляет только сообщение. */
 export interface ShopCustomItem {
   id: string;
   name: string;
   imageUrl: string;
   priceStars: number;
-  mode: 'AUTO' | 'MANUAL';
+  mode: 'AUTO' | 'MANUAL' | 'GIFT';
+  telegramGiftId?: string;
+  type?: string;
   enabled: boolean;
   /** Сообщение покупателю в бот сразу после покупки. */
   buyerText: string;
@@ -190,8 +192,6 @@ export interface GameSettings {
     enabled: boolean;
     maxAccountsPerIp: number; // больше стольких регистраций с одного IP за окно — срабатывает защита
     windowHours: number;
-    action: 'BAN' | 'FLAG'; // BAN — бан нового аккаунта; FLAG — только пометка «подозрительный»
-    banAll: boolean; // при BAN забанить и остальные аккаунты с этого IP
     whitelist: string[]; // IP, к которым защита не применяется
   };
 }
@@ -292,6 +292,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
       {
         id: 'random_nft',
         name: 'Рандом NFT',
+        type: 'NFT',
         imageUrl: '/shop/random-nft.png',
         priceStars: 500,
         mode: 'MANUAL',
@@ -300,7 +301,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
       },
     ],
   },
-  ipGuard: { enabled: true, maxAccountsPerIp: 3, windowHours: 24, action: 'BAN', banAll: false, whitelist: [] },
+  ipGuard: { enabled: true, maxAccountsPerIp: 3, windowHours: 24, whitelist: [] },
 };
 
 export type SettingsSection = keyof GameSettings;

@@ -58,9 +58,10 @@ export class AuthController {
     let user: User = created;
     if (user.status === 'BANNED' && (!user.bannedUntil || user.bannedUntil > new Date())) throw Errors.banned(user.banReason ?? undefined);
 
+    const ip = requestIp(req);
     let deviceHash: string | null = null;
     if (device) {
-      const rec = await this.fingerprint.record(user.id, device, requestIp(req), { lastDeviceHash: user.lastDeviceHash, lastIp: user.lastIp });
+      const rec = await this.fingerprint.record(user.id, device, ip, { lastDeviceHash: user.lastDeviceHash, lastIp: user.lastIp });
       deviceHash = rec.hash;
       if (rec.deviceChanged || rec.ipChanged) {
         extra.push({ name: rec.deviceChanged ? 'device_changed' : 'ip_changed', points: 5, device: true });
@@ -68,11 +69,8 @@ export class AuthController {
         await this.prisma.user.update({ where: { id: user.id }, data: { captchaRequired: true } });
       }
     }
-    // Журнал входов и защита от мультиаккаунтов: за туннелем (Colab) IP берётся из X-Forwarded-For.
-    const ip = requestIp(req);
-    const guard = await this.ipGuard.onLogin(user, ip, deviceHash);
-    if (guard.banned) throw Errors.banned('Слишком много аккаунтов с одного IP');
-    await this.risk.assess(user, 'AUTH', { ip: requestIp(req) ?? undefined, deviceHash, extra });
+    await this.ipGuard.onLogin(user, ip, deviceHash);
+    await this.risk.assess(user, 'AUTH', { ip, deviceHash, extra });
     await this.player.grantCampaignBonuses(user);
     user = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
 

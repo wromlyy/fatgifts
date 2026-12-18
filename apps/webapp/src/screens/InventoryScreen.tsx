@@ -9,6 +9,7 @@ import { post, randomKey } from '../lib/api';
 import { haptic, openInvoice } from '../lib/tg';
 import { plural, timeAgo } from '../lib/format';
 import { errorText, guarded, useApp } from '../store';
+import { ShopContent } from './GiftShopSheet';
 import { ClaimNote } from './WheelScreen';
 
 const STATUS_PILL: Record<string, string> = { PENDING: 'pill-gray', PROCESSING: 'pill-orange', SENT: 'pill-blue', RECEIVED: 'pill-green', REJECTED: 'pill-red', FAILED: 'pill-red' };
@@ -27,7 +28,7 @@ export function InventoryScreen() {
   const withdrawals = profile.data?.withdrawals ?? [];
 
   const refresh = () => {
-    for (const k of ['inventory', 'me', 'profile']) qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ['inventory', 'me', 'profile', 'gift-shop']) qc.invalidateQueries({ queryKey: [k] });
   };
 
   const run = async (id: string, fn: () => Promise<void>) => {
@@ -127,6 +128,7 @@ export function InventoryScreen() {
           </div>
           {inv.data && inv.data.items.length > 0 && <p className="foot-note">Нажмите на подарок, чтобы отправить его себе в Telegram или обменять на звёзды.</p>}
 
+          <ShopContent open inventory />
           <div className="sec-hd"><h2>Магазин</h2><span>цены Telegram</span></div>
           <div className="gifts">
             {inv.data?.catalog.map((p) => (

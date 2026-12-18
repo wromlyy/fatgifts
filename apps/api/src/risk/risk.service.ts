@@ -108,7 +108,7 @@ export class RiskService {
     }
 
     // IP и подсеть
-    const ip = ctx.ip ?? user.lastIp;
+    const ip = ctx.ip === undefined ? user.lastIp : ctx.ip;
     if (ip) {
       const since = addDays(now, -1);
       const [sameIp, sameSubnet] = await Promise.all([

@@ -20,9 +20,8 @@ async function bootstrap() {
     rawBody: true, // нужен для проверки подписи webhook и платёжных апдейтов
   });
   app.useLogger(logger);
-  // Bothost и большинство PaaS стоят за обратным прокси: доверяем первому хопу,
-  // чтобы req.ip был реальным IP клиента (важно для антифрода и rate-limit).
-  app.set('trust proxy', 1);
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
+  app.set('client ip header', env.CLIENT_IP_HEADER);
   app.disable('x-powered-by');
   app.setGlobalPrefix('api', { exclude: ['health', 'bot/(.*)'] });
   // Загрузка медиа из админки — сырым телом (image/*, video/mp4), остальное JSON до 1 МБ.

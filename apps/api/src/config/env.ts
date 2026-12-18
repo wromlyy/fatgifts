@@ -24,6 +24,8 @@ const optionalString = z
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(16).default(1),
+  CLIENT_IP_HEADER: z.enum(['x-forwarded-for', 'x-real-ip', 'cf-connecting-ip', 'true-client-ip']).default('x-forwarded-for'),
   PORT: z.coerce.number().int().positive().default(3000),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 
