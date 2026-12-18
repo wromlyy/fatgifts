@@ -142,6 +142,14 @@ export class AdminOpsController {
     for (const id of ids) {
       try {
         if (action === 'approve') {
+          const w = await this.prisma.withdrawalRequest.findUnique({ where: { id }, include: { prize: true } });
+          if (!w || w.status !== 'PENDING') continue;
+          const canAutoDeliver = w.prize.withdrawMode !== 'MANUAL' && (
+            w.prize.type === 'NFT' ? Boolean(w.prize.nftSlug && w.prize.nftNumber)
+              : w.prize.type === 'VIRTUAL' ? Boolean(w.prize.deliveryText?.trim())
+                : Boolean(w.prize.telegramGiftId)
+          );
+          if (!canAutoDeliver) continue;
           const r = await this.prisma.withdrawalRequest.updateMany({ where: { id, status: 'PENDING' }, data: { requiresManual: false, nextAttemptAt: null, handledBy: admin.telegramId } });
           done += r.count;
         } else if (action === 'cancel') {
