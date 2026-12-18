@@ -28,6 +28,8 @@ const PrizeBody = z.object({
   stock: z.number().int().min(0).nullable().default(null),
   telegramGiftId: z.string().regex(/^\d+$/).nullable().default(null),
   starCost: z.number().int().min(0).max(1_000_000).default(0),
+  withdrawMode: z.enum(['AUTO', 'MANUAL']).default('AUTO'),
+  deliveryText: z.string().trim().max(4000).nullable().default(null),
   withdrawable: z.boolean().default(false),
   enabled: z.boolean().default(true),
   sortOrder: z.number().int().default(0),
@@ -78,10 +80,24 @@ export class AdminGameController {
         premiumWeightPpm: z.number().int().min(0).max(NFT_MAX_WEIGHT).default(0),
         stock: z.number().int().min(0).max(1000).nullable().default(1),
         wheels: z.array(z.enum(['REGULAR', 'PREMIUM'])).max(2).optional(),
+        inventoryOnly: z.boolean().default(false),
+        coinValue: z.number().int().min(0).max(1_000_000).default(0),
+        starCost: z.number().int().min(0).max(1_000_000).default(0),
+        withdrawMode: z.enum(['AUTO', 'MANUAL']).default('MANUAL'),
       })
       .parse(body);
-    const prize = await this.nftPrizes.create(data.link, { weightPpm: data.weightPpm, premiumWeightPpm: data.premiumWeightPpm, stock: data.stock, wheels: data.wheels });
-    await this.audit.admin(admin, 'nft.import', prize.id, { link: prize.nftUrl, weightPpm: data.weightPpm, premiumWeightPpm: data.premiumWeightPpm, stock: data.stock });
+    if (data.inventoryOnly && data.coinValue <= 0 && data.starCost <= 0) throw Errors.validation('Укажите цену в звёздах');
+    if (data.inventoryOnly && (data.weightPpm > 0 || data.premiumWeightPpm > 0)) throw Errors.validation('Товар копилки не должен иметь шанс выпадения');
+    const created = await this.nftPrizes.create(data.link, {
+      weightPpm: data.weightPpm,
+      premiumWeightPpm: data.premiumWeightPpm,
+      stock: data.stock,
+      wheels: data.inventoryOnly ? [] : data.wheels,
+    });
+    const prize = data.inventoryOnly
+      ? await this.prisma.prize.update({ where: { id: created.id }, data: { coinValue: data.coinValue, starCost: data.starCost, withdrawMode: data.withdrawMode, withdrawable: true, enabled: true } })
+      : created;
+    await this.audit.admin(admin, 'nft.import', prize.id, { link: prize.nftUrl, inventoryOnly: data.inventoryOnly, coinValue: data.coinValue, starCost: data.starCost, withdrawMode: data.withdrawMode, weightPpm: data.weightPpm, premiumWeightPpm: data.premiumWeightPpm, stock: data.stock });
     return prize;
   }
 
