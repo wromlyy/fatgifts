@@ -60,7 +60,7 @@ function InventoryProducts({ prizes }: { prizes: P[] }) {
           const ok = await run(() => p.id ? put(`/admin/prizes/${p.id}`, payload) : post('/admin/prizes', payload), 'Товар сохранён', inv);
           if (ok) setEdit(null);
         }} onDelete={edit.id ? async () => {
-          await run(() => del(`/admin/prizes/${edit.id}`), 'Товар удалён или выключен', inv);
+          await run(() => del(`/admin/prizes/${edit.id}`, { confirm: `Удалить или выключить товар «${edit.name}»?` }), 'Товар удалён или выключен', inv);
           setEdit(null);
         } : undefined} />}
       </Modal>
