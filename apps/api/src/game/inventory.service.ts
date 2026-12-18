@@ -39,7 +39,7 @@ export class InventoryService {
   /** Каталог копилки: подарки, которые можно забрать за звёзды. */
   async catalog() {
     const prizes = await this.prisma.prize.findMany({
-      where: { enabled: true, type: { in: ['REAL', 'VIRTUAL'] }, coinValue: { gt: 0 } },
+      where: { enabled: true, type: { in: ['REAL', 'VIRTUAL', 'NFT'] }, coinValue: { gt: 0 } },
       orderBy: [{ coinValue: 'asc' }, { sortOrder: 'asc' }],
     });
     return prizes.map(prizeDto);
@@ -82,7 +82,7 @@ export class InventoryService {
     return this.locked(user.id, async () => {
       return this.prisma.$transaction(async (tx) => {
         const prize = await tx.prize.findUnique({ where: { id: prizeId } });
-        if (!prize || !prize.enabled || prize.coinValue <= 0 || !['REAL', 'VIRTUAL'].includes(prize.type)) throw Errors.notFound('Подарок');
+        if (!prize || !prize.enabled || prize.coinValue <= 0 || !['REAL', 'VIRTUAL', 'NFT'].includes(prize.type)) throw Errors.notFound('Подарок');
         if (prize.stock !== null) {
           const s = await tx.prize.updateMany({ where: { id: prizeId, stock: { gt: 0 } }, data: { stock: { decrement: 1 } } });
           if (s.count === 0) throw Errors.notAllowed('Подарок закончился');
