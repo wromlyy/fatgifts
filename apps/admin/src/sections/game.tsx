@@ -88,11 +88,11 @@ function PrizeForm({ prize, busy, onSave, onDelete }: { prize: P; busy: boolean;
         {p.type === 'COINS' && <NumberInput label="Начисляет звёзд" value={p.coinsAmount} onChange={(v) => set('coinsAmount', v ?? 0)} min={0} />}
         {p.type !== 'NFT' || !p.id ? (
           <>
-            <PercentInput label={p.type === 'NFT' ? 'Шанс на обычном колесе, % (до 0,0005%)' : 'Шанс на обычном колесе, %'} value={p.weightPpm} maxPercent={p.type === 'NFT' ? 0.0005 : 100} onChange={(v) => set('weightPpm', v)} />
+            <PercentInput label={p.type === 'NFT' ? 'Шанс на обычном колесе, %' : 'Шанс на обычном колесе, %'} value={p.weightPpm} maxPercent={100} onChange={(v) => set('weightPpm', v)} />
             {p.type === 'REAL' || p.type === 'VIRTUAL' ? (
               <NumberInput label="Доля среди подарков на премиум-колесе" value={p.premiumWeightPpm ?? 0} onChange={(v) => set('premiumWeightPpm', Math.max(0, v ?? 0))} min={0} hint="Чем больше число, тем чаще этот подарок по сравнению с другими подарками" />
             ) : (
-              <PercentInput label={p.type === 'NFT' ? 'Шанс на премиум-колесе, % (до 0,0005%)' : 'Шанс на премиум-колесе, %'} value={p.premiumWeightPpm ?? 0} maxPercent={p.type === 'NFT' ? 0.0005 : 100} onChange={(v) => set('premiumWeightPpm', v)} />
+              <PercentInput label={p.type === 'NFT' ? 'Шанс на премиум-колесе, %' : 'Шанс на премиум-колесе, %'} value={p.premiumWeightPpm ?? 0} maxPercent={100} onChange={(v) => set('premiumWeightPpm', v)} />
             )}
           </>
         ) : (
@@ -125,7 +125,7 @@ function PrizeForm({ prize, busy, onSave, onDelete }: { prize: P; busy: boolean;
         </div>
         <small>Сектор добавится в конец колеса — порядок и ширину можно поменять в «Колесо и шансы».</small>
       </div>
-      {p.type === 'NFT' && <p className="gold" style={{ fontSize: 13 }}>NFT выдаётся вручную: при выводе заявка придёт в «Выводы», подарок передаёте вы. Шанс — не больше 0,0005% (≈1 из 200 000), остаток можно поставить 1.</p>}
+      {p.type === 'NFT' && <p className="gold" style={{ fontSize: 13 }}>NFT выдаётся вручную: при выводе заявка придёт в «Выводы», подарок передаёте вы. Шанс задаётся в разделе «Редкие призы» (от 0 до 100%, вес берётся из «Пусто»).</p>}
       <div className="row">
         <Check label="Можно выводить" checked={p.withdrawable} onChange={(v) => set('withdrawable', v)} />
         <Check label="Включён" checked={p.enabled} onChange={(v) => set('enabled', v)} />
@@ -321,11 +321,11 @@ export function WheelEditor() {
                 {enabledPrizes.filter((p: P) => premiumOn.includes(p.id) && p.type !== 'EMPTY').map((p: P) => (
                   <tr key={p.id}>
                     <td>{p.name}</td>
-                    <td>{p.type === 'CAPS' ? 'коллекция, %' : p.type === 'COINS' ? 'звёзды, %' : p.type === 'NFT' ? 'NFT, % (до 0,0005%)' : 'подарок, доля'}</td>
+                    <td>{p.type === 'CAPS' ? 'коллекция, %' : p.type === 'COINS' ? 'звёзды, %' : p.type === 'NFT' ? 'NFT, %' : 'подарок, доля'}</td>
                     <td className="r" style={{ width: 160 }}>
                       {p.type === 'REAL' || p.type === 'VIRTUAL'
                         ? <input aria-label={`Доля ${p.name} на премиум-колесе`} type="number" min={0} value={pWeights[p.id] ?? 0} onChange={(e) => setPWeights({ ...pWeights, [p.id]: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
-                        : <input aria-label={`Шанс ${p.name} на премиум-колесе, %`} type="number" min={0} max={p.type === 'NFT' ? 0.0005 : 100} step={0.0001} inputMode="decimal" value={(pWeights[p.id] ?? 0) / 10_000} onChange={(e) => setPWeights({ ...pWeights, [p.id]: Math.round(Math.min(p.type === 'NFT' ? 0.0005 : 100, Math.max(0, Number(e.target.value) || 0)) * 10_000) })} />}
+                        : <input aria-label={`Шанс ${p.name} на премиум-колесе, %`} type="number" min={0} max={100} step={0.0001} inputMode="decimal" value={(pWeights[p.id] ?? 0) / 10_000} onChange={(e) => setPWeights({ ...pWeights, [p.id]: Math.round(Math.min(100, Math.max(0, Number(e.target.value) || 0)) * 10_000) })} />}
                     </td>
                   </tr>
                 ))}
@@ -500,8 +500,8 @@ function NftByLink() {
             ) : (
               <>
                 <div className="grid-2" style={{ marginTop: 10 }}>
-                  <PercentInput label="Шанс на обычном колесе, % (до 0,0005%)" value={w.weightPpm} maxPercent={0.0005} onChange={(v) => setW({ ...w, weightPpm: v })} />
-                  <PercentInput label="Шанс на премиум-колесе, % (до 0,0005%)" value={w.premiumWeightPpm} maxPercent={0.0005} onChange={(v) => setW({ ...w, premiumWeightPpm: v })} />
+                  <PercentInput label="Шанс на обычном колесе, %" value={w.weightPpm} maxPercent={100} onChange={(v) => setW({ ...w, weightPpm: v })} />
+                  <PercentInput label="Шанс на премиум-колесе, %" value={w.premiumWeightPpm} maxPercent={100} onChange={(v) => setW({ ...w, premiumWeightPpm: v })} />
                   <NumberInput label="Количество" value={w.stock} onChange={(v) => setW({ ...w, stock: v ?? 1 })} min={0} />
                 </div>
                 <p className="muted" style={{ fontSize: 13 }}>Чтобы NFT отправился победителю сам, он должен лежать на подарочном аккаунте. Иначе заявка придёт в «Выводы», и подарок передаёте вы.</p>
@@ -536,7 +536,7 @@ export function Nft() {
         {create && <PrizeForm prize={create} busy={busy} onSave={async (np) => { const ok = await run(() => post('/admin/prizes', strip(np)), 'NFT добавлен на колёса', ['/admin/nft', '/admin/prizes', '/admin/wheel']); if (ok) setCreate(null); }} />}
       </Modal>
       <Card title="Ультра-редкие призы (NFT)" actions={<Btn variant="gold" onClick={() => setCreate({ ...blank, type: 'NFT', name: 'NFT ', slug: `nft_${Date.now().toString(36)}`, weightPpm: 5, premiumWeightPpm: 5, stock: 1, coinValue: 0, starCost: 0, visualWeight: 8, wheels: ['REGULAR', 'PREMIUM'] })}>+ Добавить NFT</Btn>}>
-        <p className="muted">Шанс от 0 до 0,0005% (≈1 из 200 000). Бонусы серии, друзей, акций и платных прокрутов на NFT не действуют. Если NFT выпал, но условия не выполнены или остаток 0 — результат заменяется на «Пусто» и пишется в журнал.</p>
+        <p className="muted">Шанс от 0 до 100%. Для ультра-редких обычно 0,0001–0,0005% (≈1 из 200 000 и реже); вес берётся из «Пусто». Бонусы серии, друзей, акций и платных прокрутов на NFT не действуют. Если NFT выпал, но условия не выполнены или остаток 0 — результат заменяется на «Пусто» и пишется в журнал.</p>
         {data.prizes.map((p: P) => {
           const f = form[p.id] ?? {};
           const st = data.stats.find((s: P) => s.id === p.id) ?? {};
@@ -559,8 +559,8 @@ export function Nft() {
                 <Stat label="Заменено на «Пусто»" value={st.downgraded} />
               </div>
               <div className="grid-2">
-                <PercentInput label="Шанс на обычном колесе, % (до 0,0005%)" value={f.weightPpm} maxPercent={0.0005} onChange={(v) => setForm({ ...form, [p.id]: { ...f, weightPpm: v } })} />
-                <PercentInput label="Шанс на премиум-колесе, % (до 0,0005%)" value={f.premiumWeightPpm} maxPercent={0.0005} onChange={(v) => setForm({ ...form, [p.id]: { ...f, premiumWeightPpm: v } })} />
+                <PercentInput label="Шанс на обычном колесе, %" value={f.weightPpm} maxPercent={100} onChange={(v) => setForm({ ...form, [p.id]: { ...f, weightPpm: v } })} />
+                <PercentInput label="Шанс на премиум-колесе, %" value={f.premiumWeightPpm} maxPercent={100} onChange={(v) => setForm({ ...form, [p.id]: { ...f, premiumWeightPpm: v } })} />
                 <NumberInput label="Остаток" value={f.stock} onChange={(v) => setForm({ ...form, [p.id]: { ...f, stock: v } })} min={0} />
                 <NumberInput label="Лимит в сутки" value={f.dailyLimit} onChange={(v) => setForm({ ...form, [p.id]: { ...f, dailyLimit: v } })} min={0} />
                 <NumberInput label="Лимит в неделю" value={f.weeklyLimit} onChange={(v) => setForm({ ...form, [p.id]: { ...f, weeklyLimit: v } })} min={0} />

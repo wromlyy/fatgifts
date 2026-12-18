@@ -17,7 +17,7 @@ export function subscribeToast(fn: (m: ToastMsg) => void) {
   return () => void listeners.delete(fn);
 }
 
-export const useGet = <T,>(path: string, enabled = true) => useQuery({ queryKey: [path], queryFn: () => get<T>(path), enabled });
+export const useGet = <T,>(path: string, enabled = true, refetchMs?: number) => useQuery({ queryKey: [path], queryFn: () => get<T>(path), enabled, refetchInterval: refetchMs });
 
 /** Обёртка действия: busy-флаг, тост результата, инвалидация запросов. */
 export function useAct() {

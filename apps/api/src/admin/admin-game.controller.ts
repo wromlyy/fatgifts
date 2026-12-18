@@ -13,7 +13,7 @@ import { DecorService } from '../system/decor.service';
 import { Errors } from '../common/errors';
 import { ButtonsSchema } from '../bot/broadcast.service';
 import { startOfUtcDay, startOfUtcWeek } from '../common/util';
-import { NftPrizeService } from '../gifts/nft-prize.service';
+import { NFT_MAX_WEIGHT, NftPrizeService } from '../gifts/nft-prize.service';
 
 const PrizeBody = z.object({
   slug: z.string().regex(/^[a-z0-9_-]{2,32}$/),
@@ -74,8 +74,8 @@ export class AdminGameController {
     const data = z
       .object({
         link: z.string().min(1).max(300),
-        weightPpm: z.number().int().min(0).max(5).default(1),
-        premiumWeightPpm: z.number().int().min(0).max(5).default(0),
+        weightPpm: z.number().int().min(0).max(NFT_MAX_WEIGHT).default(1),
+        premiumWeightPpm: z.number().int().min(0).max(NFT_MAX_WEIGHT).default(0),
         stock: z.number().int().min(0).max(1000).nullable().default(1),
         wheels: z.array(z.enum(['REGULAR', 'PREMIUM'])).max(2).optional(),
       })
@@ -136,7 +136,7 @@ export class AdminGameController {
   async createPrize(@Body() body: unknown, @CurrentAdmin() admin: AdminPrincipal) {
     const { wheels, ...data } = PrizeBody.parse(body);
     assertOneOf(PrizeType, data.type, 'type');
-    if (data.type === 'NFT' && (data.weightPpm > 5 || data.premiumWeightPpm > 5)) throw Errors.validation('Шанс NFT — от 0 до 0,0005% на каждом колесе');
+    if (data.type === 'NFT' && (data.weightPpm > NFT_MAX_WEIGHT || data.premiumWeightPpm > NFT_MAX_WEIGHT)) throw Errors.validation('Шанс NFT — от 0 до 100%');
     if (await this.prisma.prize.findUnique({ where: { slug: data.slug } })) throw Errors.validation(`Код «${data.slug}» уже занят — придумайте другой`);
     const prize = await this.prisma.prize.create({ data });
     // Вес NFT на обычном колесе берётся из «Пусто», чтобы сумма осталась 100%.
@@ -156,7 +156,7 @@ export class AdminGameController {
     if ((prev.type === 'NFT' || data.type === 'NFT') && data.weightPpm !== undefined && data.weightPpm !== prev.weightPpm) {
       throw Errors.validation('Шанс NFT меняется только в разделе «Редкие призы» с подтверждением');
     }
-    if ((prev.type === 'NFT' || data.type === 'NFT') && data.premiumWeightPpm !== undefined && data.premiumWeightPpm > 5) throw Errors.validation('Шанс NFT — от 0 до 0,0005%');
+    if ((prev.type === 'NFT' || data.type === 'NFT') && data.premiumWeightPpm !== undefined && data.premiumWeightPpm > NFT_MAX_WEIGHT) throw Errors.validation('Шанс NFT — от 0 до 100%');
     const prize = await this.prisma.prize.update({ where: { id }, data });
     await this.placeOnWheels(id, wheels, prize.visualWeight, prize.name);
     this.wheel.invalidate();
@@ -213,9 +213,9 @@ export class AdminGameController {
   async premiumWeights(@Body() body: unknown, @CurrentAdmin() admin: AdminPrincipal) {
     const { weights } = z.object({ weights: z.record(z.string(), z.number().int().min(0).max(PPM_TOTAL)) }).parse(body);
     const prizes = await this.prisma.prize.findMany({ where: { id: { in: Object.keys(weights) } } });
-    const fixed = prizes.filter((p) => p.type === 'COINS' || p.type === 'CAPS').reduce((a, p) => a + (weights[p.id] ?? 0), 0);
-    if (fixed > PPM_TOTAL) throw Errors.validation('Сумма весов коллекций и звёзд больше 100%');
-    if (prizes.some((p) => p.type === 'NFT' && weights[p.id] > 5)) throw Errors.validation('Шанс NFT — от 0 до 0,0005%');
+    const fixed = prizes.filter((p) => p.type === 'COINS' || p.type === 'CAPS' || p.type === 'NFT').reduce((a, p) => a + (weights[p.id] ?? 0), 0);
+    if (fixed > PPM_TOTAL) throw Errors.validation('Сумма шансов коллекций, звёзд и NFT больше 100%');
+    if (prizes.some((p) => p.type === 'NFT' && weights[p.id] > NFT_MAX_WEIGHT)) throw Errors.validation('Шанс NFT — от 0 до 100%');
     await this.prisma.$transaction(prizes.filter((p) => p.type !== 'EMPTY').map((p) => this.prisma.prize.update({ where: { id: p.id }, data: { premiumWeightPpm: weights[p.id] } })));
     this.wheel.invalidate();
     await this.audit.admin(admin, 'wheel.premium_weights', null, { weights });
@@ -397,7 +397,7 @@ export class AdminGameController {
   @Critical()
   async updateNft(@Param('id') id: string, @Body() body: unknown, @CurrentAdmin() admin: AdminPrincipal) {
     const data = z
-      .object({ weightPpm: z.number().int().min(0).max(5), premiumWeightPpm: z.number().int().min(0).max(5), stock: z.number().int().min(0).nullable(), dailyLimit: z.number().int().min(0).nullable(), weeklyLimit: z.number().int().min(0).nullable(), enabled: z.boolean(), wheels: z.array(z.enum(['REGULAR', 'PREMIUM'])).max(2) })
+      .object({ weightPpm: z.number().int().min(0).max(NFT_MAX_WEIGHT), premiumWeightPpm: z.number().int().min(0).max(NFT_MAX_WEIGHT), stock: z.number().int().min(0).nullable(), dailyLimit: z.number().int().min(0).nullable(), weeklyLimit: z.number().int().min(0).nullable(), enabled: z.boolean(), wheels: z.array(z.enum(['REGULAR', 'PREMIUM'])).max(2) })
       .partial({ premiumWeightPpm: true, stock: true, dailyLimit: true, weeklyLimit: true, enabled: true, wheels: true })
       .parse(body);
     const prev = await this.prisma.prize.findUniqueOrThrow({ where: { id } });

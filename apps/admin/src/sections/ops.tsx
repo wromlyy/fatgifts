@@ -66,7 +66,8 @@ function Blacklist() {
 // ================================================================ 15. Подарочный аккаунт
 
 export function Gift() {
-  const { data } = useGet<X>('/admin/gift');
+  // Баланс и статус подтягиваются сами каждые 20 секунд (сервер сверяет баланс с Telegram раз в минуту).
+  const { data } = useGet<X>('/admin/gift', true, 20_000);
   const [catalog, setCatalog] = useState<X[] | null>(null);
   const prizes = useGet<X[]>('/admin/prizes').data;
   const { busy, run } = useAct();

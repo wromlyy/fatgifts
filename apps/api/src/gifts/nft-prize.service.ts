@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Prize } from '@prisma/client';
-import { nftPrizeSlug, parseNftLink } from '@fw/shared';
+import { nftPrizeSlug, parseNftLink, PPM_TOTAL } from '@fw/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { WheelService } from '../game/wheel.service';
 import { Errors } from '../common/errors';
@@ -15,7 +15,7 @@ export interface NftPrizeOptions {
   wheels?: ('REGULAR' | 'PREMIUM')[];
 }
 
-export const NFT_MAX_WEIGHT = 5;
+export const NFT_MAX_WEIGHT = PPM_TOTAL;
 
 /**
  * Создание и обновление NFT-приза по ссылке t.me/nft/<slug>-<num>.
@@ -52,7 +52,7 @@ export class NftPrizeService {
     const parsed = parseNftLink(link);
     if (!parsed) throw Errors.validation('Ссылка не похожа на NFT. Пример: https://t.me/nft/PlushPepe-1');
     for (const w of [opts.weightPpm, opts.premiumWeightPpm]) {
-      if (!Number.isInteger(w) || w < 0 || w > NFT_MAX_WEIGHT) throw Errors.validation('Шанс NFT — от 0 до 0,0005% на каждом колесе');
+      if (!Number.isInteger(w) || w < 0 || w > NFT_MAX_WEIGHT) throw Errors.validation('Шанс NFT — от 0 до 100% на каждом колесе');
     }
     if (await this.findExisting(parsed.slug, parsed.num)) throw Errors.validation('Этот NFT уже есть в призах');
     const nft = await this.nftImport.fetchNft(link);

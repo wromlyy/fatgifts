@@ -39,7 +39,7 @@ export class SchedulerService implements OnModuleInit, OnApplicationShutdown {
     this.every(6 * 3_600_000, 'cleanup', () => this.cleanup());
     this.every(30_000, 'giveaways', () => this.giveaways.tick());
     // Баланс Stars подарочного аккаунта обновляется сам (виден в админке).
-    this.every(10 * 60_000, 'gift-balance', async () => {
+    this.every(60_000, 'gift-balance', async () => {
       if (this.giftAccount.connected) await this.giftAccount.refreshBalance();
     });
   }
