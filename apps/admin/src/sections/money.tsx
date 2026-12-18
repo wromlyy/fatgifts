@@ -107,7 +107,7 @@ function WithdrawalDetail({ id, onDone }: { id: string; onDone(): void }) {
       </Card>
       <Card title="Действия">
         <div className="row">
-          <Btn variant="gold" disabled={busy || !['PENDING', 'FAILED'].includes(w.status)} onClick={() => run(() => post(`/admin/withdrawals/${id}/send`), 'Отправка выполнена', inv)}>Отправить сейчас (юзербот)</Btn>
+          {w.prize.type !== 'VIRTUAL' && <Btn variant="gold" disabled={busy || !['PENDING', 'FAILED'].includes(w.status)} onClick={() => run(() => post(`/admin/withdrawals/${id}/send`), 'Отправка выполнена', inv)}>Отправить сейчас (юзербот)</Btn>}
           <Btn disabled={busy || !['PENDING', 'FAILED'].includes(w.status)} onClick={() => run(() => post(`/admin/withdrawals/${id}/retry`), 'Возвращено в очередь', inv)}>Повторить</Btn>
         </div>
         <div className="grid-2" style={{ marginTop: 12 }}>
