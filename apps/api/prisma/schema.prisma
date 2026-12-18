@@ -141,6 +141,8 @@ model Prize {
   stock            Int? // null = без ограничения
   telegramGiftId   String?
   starCost         Int      @default(0) // стоимость отправки подарка в Stars (для RTP и маржи)
+  withdrawMode     String   @default("AUTO") // AUTO | MANUAL — способ выдачи из инвентаря
+  deliveryText     String? // текстовая авто-выдача для цифровых товаров типа VIRTUAL
   withdrawable     Boolean  @default(false)
   enabled          Boolean  @default(true)
   sortOrder        Int      @default(0)
