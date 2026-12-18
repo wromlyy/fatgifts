@@ -86,7 +86,7 @@ export class PaymentsService {
 
   /** Покупка подарка в магазине за Telegram Stars по реальной цене (Prize.starCost). */
   async createGiftInvoice(user: User, prizeId: string) {
-    const prize = await this.prisma.prize.findFirst({ where: { id: prizeId, enabled: true, type: { in: ['REAL', 'VIRTUAL'] } } });
+    const prize = await this.prisma.prize.findFirst({ where: { id: prizeId, enabled: true, type: { in: ['REAL', 'VIRTUAL', 'NFT'] } } });
     if (!prize) throw Errors.notFound('Подарок');
     if (prize.stock !== null && prize.stock <= 0) throw Errors.notAllowed('Подарок закончился');
     const amount = prize.starCost > 0 ? prize.starCost : prize.coinValue;
