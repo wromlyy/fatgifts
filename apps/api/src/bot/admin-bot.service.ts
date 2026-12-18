@@ -191,27 +191,41 @@ export class AdminBotService {
       if (/^gw./.test(cmd) && !can(a.role, 'giveaways.manage')) throw new Error('Нет права на розыгрыши');
       switch (cmd) {
         case 'wa':
-        case 'wr': {
+        case 'wr':
+        case 'wdone': {
           if (ctx.chat?.type !== 'private' || !can(a.role, 'withdrawals.manage')) throw new Error('Нет права подтверждать вывод');
-          const approve = cmd === 'wa';
-          const processed = approve
-            ? await this.withdrawals.approveReview(arg, a.telegramId)
-            : await this.withdrawals.returnToInventory(arg, 'REJECTED', {
-                rejectReason: 'Отклонено администратором',
-                userMessage: 'Подарок возвращён в инвентарь',
-                handledBy: a.telegramId,
-              }, true);
-          const text = processed
-            ? approve ? '✅ Принято. Заявка в очереди отправки.' : '❌ Отклонено. Подарок возвращён.'
-            : 'Заявка уже обработана или требуется проверка в админке.';
-          await ctx.answerCallbackQuery({ text, show_alert: !processed });
+          let processed: boolean;
+          let manual = false;
+          let text: string;
+          if (cmd === 'wa') {
+            const result = await this.withdrawals.approveReview(arg, a.telegramId);
+            processed = Boolean(result);
+            manual = result === 'manual';
+            text = manual ? '✅ Принято. Отправьте подарок игроку вручную и нажмите «Выдано».' : '✅ Принято. Заявка в очереди отправки.';
+          } else if (cmd === 'wdone') {
+            processed = await this.withdrawals.completeManualReview(arg, a.telegramId);
+            text = '✅ Выдача подтверждена. Игрок получит уведомление.';
+          } else {
+            processed = Boolean(await this.withdrawals.returnToInventory(arg, 'REJECTED', {
+              rejectReason: 'Отклонено администратором',
+              userMessage: 'Подарок возвращён в инвентарь',
+              handledBy: a.telegramId,
+            }, true));
+            text = '❌ Отклонено. Подарок возвращён.';
+          }
+          await ctx.answerCallbackQuery({
+            text: processed ? text : 'Заявка уже обработана, принята другим админом или требует проверки.',
+            show_alert: !processed,
+          });
           if (processed) {
-            await this.audit.admin(a, approve ? 'withdrawals.bot_approve' : 'withdrawals.bot_reject', arg);
+            await this.audit.admin(a, cmd === 'wa' ? 'withdrawals.bot_approve' : cmd === 'wdone' ? 'withdrawals.bot_mark_sent' : 'withdrawals.bot_reject', arg);
             const original = ctx.callbackQuery?.message;
             if (original && 'text' in original && original.text) {
-              await ctx.editMessageText(`${original.text}
-
-${text}`, { reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
+              const inline_keyboard = manual ? [[
+                { text: '✅ Выдано', callback_data: `ab:wdone:${arg}` },
+                { text: '❌ Отклонить', callback_data: `ab:wr:${arg}` },
+              ]] : [];
+              await ctx.editMessageText(`${original.text}\n\n${text}`, { reply_markup: { inline_keyboard } }).catch(() => undefined);
             }
           }
           return;

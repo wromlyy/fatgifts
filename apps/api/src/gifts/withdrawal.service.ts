@@ -163,20 +163,44 @@ export class WithdrawalService {
     return this.toDto(w);
   }
 
-  /** Одобрение в личке передаёт заявку штатной очереди с её лимитами и паузами. */
-  async approveReview(id: string, handledBy: string) {
+  /** Одобрение в личке: автоматическая очередь или закрепление ручной выдачи за админом. */
+  async approveReview(id: string, handledBy: string): Promise<'queued' | 'manual' | false> {
     const w = await this.prisma.withdrawalRequest.findUnique({ where: { id }, include: { prize: true } });
     if (!w || w.status !== 'PENDING' || !w.requiresManual) return false;
-    const cfg = await this.settings.get('withdrawal');
-    if (!cfg.autoEnabled || cfg.senderMode !== 'USERBOT' || !(w.prize.type === 'NFT' ? w.prize.nftSlug : w.prize.telegramGiftId)) {
-      throw Errors.notAllowed('Для этого подарка нужна ручная отправка через админку');
-    }
     if (w.errorCode === 'INTERRUPTED') throw Errors.notAllowed('Сначала проверьте результат предыдущей отправки в админке');
+    const cfg = await this.settings.get('withdrawal');
+    const manual = !cfg.autoEnabled || cfg.senderMode !== 'USERBOT' || !(w.prize.type === 'NFT' ? w.prize.nftSlug : w.prize.telegramGiftId);
+    if (w.handledBy && w.handledBy !== handledBy) return false;
     const updated = await this.prisma.withdrawalRequest.updateMany({
-      where: { id, status: 'PENDING', requiresManual: true },
-      data: { requiresManual: false, nextAttemptAt: null, handledBy, userMessage: 'Заявка одобрена и ожидает отправки' },
+      where: { id, status: 'PENDING', requiresManual: true, handledBy: w.handledBy },
+      data: {
+        requiresManual: manual, nextAttemptAt: null, handledBy,
+        userMessage: manual ? 'Заявка принята администратором. Ожидает ручной выдачи' : 'Заявка одобрена и ожидает отправки',
+      },
     });
-    return updated.count > 0;
+    return updated.count ? (manual ? 'manual' : 'queued') : false;
+  }
+
+  /** Администратор подтверждает фактическую ручную отправку подарка через Telegram. */
+  async completeManualReview(id: string, handledBy: string) {
+    const w = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.withdrawalRequest.findUnique({ where: { id } });
+      if (!row || row.status !== 'PENDING' || !row.requiresManual || row.handledBy !== handledBy || row.errorCode === 'INTERRUPTED') return null;
+      const now = new Date();
+      const updated = await tx.withdrawalRequest.updateMany({
+        where: { id, status: 'PENDING', requiresManual: true, handledBy },
+        data: { status: 'SENT', sentAt: now, requiresManual: false, userMessage: null },
+      });
+      if (!updated.count) return null;
+      const item = await tx.inventoryItem.updateMany({ where: { id: row.inventoryItemId, status: 'WITHDRAWING' }, data: { status: 'WITHDRAWN' } });
+      if (!item.count) throw Errors.notAllowed('Подарок уже обработан');
+      await tx.giftDispatch.create({
+        data: { withdrawalId: id, attempt: row.attempts + 1, dispatchKey: `${id}:bot-manual`, sender: 'MANUAL', status: 'SENT', starsCost: 0, startedAt: now, finishedAt: now },
+      });
+      return row;
+    });
+    if (w) this.events.emit('withdrawal.updated', { withdrawalId: id, userId: w.userId, status: 'SENT' });
+    return Boolean(w);
   }
 
   /** Возврат подарка в копилку (ошибка отправки, отмена админом). */
@@ -184,9 +208,9 @@ export class WithdrawalService {
     const w = await this.prisma.$transaction(async (tx) => {
       const w = await tx.withdrawalRequest.findUnique({ where: { id: withdrawalId } });
       if (!w || !['PENDING', 'PROCESSING'].includes(w.status)) return null;
-      if (reviewOnly && (w.status !== 'PENDING' || !w.requiresManual || w.errorCode === 'INTERRUPTED')) return null;
+      if (reviewOnly && (w.status !== 'PENDING' || !w.requiresManual || w.errorCode === 'INTERRUPTED' || (w.handledBy && w.handledBy !== data.handledBy))) return null;
       const updated = await tx.withdrawalRequest.updateMany({
-        where: { id: withdrawalId, status: w.status, ...(reviewOnly ? { requiresManual: true } : {}) },
+        where: { id: withdrawalId, status: w.status, ...(reviewOnly ? { requiresManual: true, handledBy: w.handledBy } : {}) },
         data: { status, ...data },
       });
       if (updated.count === 0) return null;
