@@ -42,6 +42,30 @@ export function clientIp(reqIp: string | null | undefined, xff: string | string[
   return list.find((x) => !isPrivateIp(x)) ?? direct;
 }
 
+/**
+ * Реальный IP клиента за любым числом прокси (Bothost, Cloudflare, nginx): Express при trust proxy=1 отдаёт
+ * адрес ближайшего прокси — у всех игроков он одинаковый. Берём заголовки в порядке доверия:
+ * CF-Connecting-IP → True-Client-IP → первый публичный адрес из X-Forwarded-For → X-Real-IP → req.ip.
+ */
+export function requestIp(req: { ip?: string | null; headers?: Record<string, string | string[] | undefined> }): string | null {
+  const h = (name: string) => {
+    const v = req.headers?.[name];
+    return Array.isArray(v) ? v[0] : v;
+  };
+  for (const name of ['cf-connecting-ip', 'true-client-ip']) {
+    const ip = normalizeIp(h(name));
+    if (ip && !isPrivateIp(ip)) return ip;
+  }
+  const fromXff = (req.headers?.['x-forwarded-for'] ? String(Array.isArray(req.headers['x-forwarded-for']) ? req.headers['x-forwarded-for'].join(',') : req.headers['x-forwarded-for']) : '')
+    .split(',')
+    .map((x) => normalizeIp(x))
+    .find((x): x is string => Boolean(x) && !isPrivateIp(x as string));
+  if (fromXff) return fromXff;
+  const real = normalizeIp(h('x-real-ip'));
+  if (real && !isPrivateIp(real)) return real;
+  return normalizeIp(req.ip ?? null);
+}
+
 export type IpDecision = { kind: 'SKIP'; reason: string } | { kind: 'OK'; count: number } | { kind: 'BAN' | 'FLAG'; count: number };
 
 /**

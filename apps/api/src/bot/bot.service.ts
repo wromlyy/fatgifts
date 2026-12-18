@@ -61,7 +61,7 @@ export class BotService implements OnApplicationBootstrap, OnApplicationShutdown
 
   /** Меню команд: общее и отдельное для админов (с /admin). */
   private async setupCommands() {
-    await this.telegram.raw.setMyCommands({ commands: [{ command: 'start', description: 'Начать' }, { command: 'help', description: 'Помощь' }] });
+    await this.telegram.raw.setMyCommands({ commands: [{ command: 'start', description: 'Начать' }] });
     for (const a of await this.prisma.adminUser.findMany({ where: { enabled: true } })) {
       await this.telegram.raw.setMyCommands({ commands: [{ command: 'admin', description: 'Админ-панель' }, { command: 'start', description: 'Начать' }, { command: 'cancel', description: 'Отменить действие' }], scope: { type: 'chat', chat_id: Number(a.telegramId) } }).catch(() => undefined);
     }
@@ -125,9 +125,6 @@ export class BotService implements OnApplicationBootstrap, OnApplicationShutdown
     this.adminBot.register(bot);
 
     bot.command('start', (ctx) => this.onStart(ctx));
-    bot.command('help', async (ctx) => {
-      await ctx.reply(await this.settings.text('app.faq'));
-    });
 
     // /admin — кнопка админ-панели в виде Mini App. Только для белого списка;
     // остальным бот не отвечает вообще (команда не раскрывает, что админка существует).

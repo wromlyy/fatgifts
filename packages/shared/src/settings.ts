@@ -2,6 +2,18 @@
  * Все настраиваемые параметры игры. Хранятся в таблице Setting (key -> JSON),
  * значения по умолчанию — здесь. Админка редактирует их без выкатки кода.
  */
+/** Свой приз магазина (не подарок Telegram). AUTO — текст покупателю уходит сразу; MANUAL — выдаёт админ вручную. */
+export interface ShopCustomItem {
+  id: string;
+  name: string;
+  imageUrl: string;
+  priceStars: number;
+  mode: 'AUTO' | 'MANUAL';
+  enabled: boolean;
+  /** Сообщение покупателю в бот сразу после покупки. */
+  buyerText: string;
+}
+
 export interface GameSettings {
   chance: {
     basePpm: number; // 1% = 10 000
@@ -166,6 +178,8 @@ export interface GameSettings {
   };
   /** Магазин подарков Telegram за звёзды с баланса (coins). Бот платит из своего Stars-баланса. */
   giftShop: {
+    /** Свои призы магазина: картинка, цена в звёздах, автоматическая или ручная выдача, текст покупателю. */
+    customItems: ShopCustomItem[];
     enabled: boolean;
     markupPercent: number; // наценка к цене подарка в Stars, % (0 — по себестоимости)
     allowedGiftIds: string[]; // пусто — продаются все подарки из каталога Telegram
@@ -269,7 +283,23 @@ export const DEFAULT_SETTINGS: GameSettings = {
   branding: { appName: 'Колесо подарков', miniAppShortName: '', loseEmojiId: '5400365459923049246' },
   decor: { enabled: false, emojiIds: ['5400365459923049246'], count: 14, opacity: 0.2 },
   features: { tasks: true, promo: true, feed: true, topup: true, support: true },
-  giftShop: { enabled: false, markupPercent: 0, allowedGiftIds: [], dailyLimitPerUser: 5 },
+  giftShop: {
+    enabled: false,
+    markupPercent: 0,
+    allowedGiftIds: [],
+    dailyLimitPerUser: 5,
+    customItems: [
+      {
+        id: 'random_nft',
+        name: 'Рандом NFT',
+        imageUrl: '/shop/random-nft.png',
+        priceStars: 500,
+        mode: 'MANUAL',
+        enabled: true,
+        buyerText: '🎁 Вы купили «Рандом NFT»!\n\nЗаявка принята: случайный NFT выдаёт администратор вручную. Мы напишем вам, как только он будет отправлен.',
+      },
+    ],
+  },
   ipGuard: { enabled: true, maxAccountsPerIp: 3, windowHours: 24, action: 'BAN', banAll: false, whitelist: [] },
 };
 

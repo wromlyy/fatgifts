@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import type { User } from '@prisma/client';
 import { CurrentUser, UserGuard } from '../auth/guards';
@@ -9,7 +9,21 @@ import { SettingsService } from '../settings/settings.service';
 import { GiftShopService } from './gift-shop.service';
 
 const BuyBody = z.object({ giftId: z.string().min(1).max(64), key: z.string().min(8).max(64) });
+const ItemBody = z.object({
+  id: z.string().regex(/^[a-z0-9_]{2,24}$/, 'Код приза: латиница, цифры и _'),
+  name: z.string().trim().min(1).max(64),
+  imageUrl: z.string().trim().max(1024),
+  priceStars: z.number().int().min(1).max(1_000_000),
+  mode: z.enum(['AUTO', 'MANUAL']),
+  enabled: z.boolean(),
+  buyerText: z.string().max(3500),
+});
 const SettingsBody = z.object({
+  customItems: z
+    .array(ItemBody)
+    .max(50)
+    .refine((a) => new Set(a.map((i) => i.id)).size === a.length, 'Коды призов должны быть уникальны')
+    .optional(),
   enabled: z.boolean().optional(),
   markupPercent: z.number().min(0).max(1000).optional(),
   allowedGiftIds: z.array(z.string().min(1).max(64)).max(500).optional(),
@@ -56,6 +70,20 @@ export class AdminGiftShopController {
       this.shop.botBalance(),
     ]);
     return { ...cat, settings, history, botBalance };
+  }
+
+  @Post('purchases/:id/fulfill')
+  async fulfill(@Param('id') id: string, @CurrentAdmin() admin: AdminPrincipal) {
+    const r = await this.shop.resolveManual(id, true);
+    await this.audit.admin(admin, 'giftShop.fulfill', id);
+    return r;
+  }
+
+  @Post('purchases/:id/reject')
+  async reject(@Param('id') id: string, @CurrentAdmin() admin: AdminPrincipal) {
+    const r = await this.shop.resolveManual(id, false);
+    await this.audit.admin(admin, 'giftShop.reject', id);
+    return r;
   }
 
   @Put('settings')

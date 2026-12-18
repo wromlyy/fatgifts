@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Badge, Btn, Card, Check, NumberInput, Stat, Table } from '../ui';
-import { dt, get, put } from '../api';
-import { useAct, useGet, userLabel } from '../lib';
+import { Badge, Btn, Card, Check, Input, NumberInput, Select, Stat, Table, TextArea } from '../ui';
+import { dt, get, post, put, upload } from '../api';
+import { toast, useAct, useGet, userLabel } from '../lib';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type X = any;
@@ -10,6 +10,7 @@ const STATUS: Record<string, [string, 'ok' | 'bad' | undefined]> = {
   SENT: ['Отправлен', 'ok'],
   FAILED: ['Ошибка, звёзды вернулись', 'bad'],
   PENDING: ['Отправляется', undefined],
+  MANUAL: ['Ждёт выдачи', undefined],
 };
 
 /** Подарки Telegram за звёзды с баланса игрока. Бот платит Telegram из своего баланса Stars. */
@@ -30,6 +31,20 @@ export function GiftShop() {
     const next = base.includes(id) ? base.filter((x: string) => x !== id) : [...base, id];
     setCfg({ ...cfg, allowedGiftIds: next.length === all.length ? [] : next });
   };
+  const items: X[] = cfg.customItems ?? [];
+  const setItems = (next: X[]) => setCfg({ ...cfg, customItems: next });
+  const setItem = (i: number, patch: X) => setItems(items.map((it, k) => (k === i ? { ...it, ...patch } : it)));
+  const onFile = async (i: number, f?: File) => {
+    if (!f) return;
+    try {
+      setItem(i, { imageUrl: await upload(f, 'prizes') });
+      toast('Картинка загружена, нажмите «Сохранить»');
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  };
+  const addItem = () => setItems([...items, { id: `item_${Date.now().toString(36)}`.slice(0, 24), name: 'Новый приз', imageUrl: '', priceStars: 100, mode: 'MANUAL', enabled: true, buyerText: 'Вы купили приз. Спасибо!' }]);
+  const itemName = (giftId: string) => items.find((it) => `item_${it.id}` === giftId)?.name;
   const save = () => run(() => put('/admin/gift-shop/settings', cfg), 'Настройки магазина сохранены', ['/admin/gift-shop']);
 
   return (
@@ -47,6 +62,30 @@ export function GiftShop() {
           <NumberInput label="Наценка, %" value={cfg.markupPercent} min={0} onChange={(v) => setCfg({ ...cfg, markupPercent: Math.max(0, v ?? 0) })} hint="0 — игрок платит столько же, сколько стоит подарок" />
           <NumberInput label="Покупок в день на игрока" value={cfg.dailyLimitPerUser} min={0} onChange={(v) => setCfg({ ...cfg, dailyLimitPerUser: Math.max(0, Math.round(v ?? 0)) })} />
         </div>
+      </Card>
+      <Card title="Призы магазина (свои)" actions={<><Btn onClick={addItem}>Добавить приз</Btn><Btn variant="gold" disabled={busy} onClick={save}>Сохранить</Btn></>}>
+        <p className="muted">Свой приз: картинка, цена в звёздах и текст, который бот отправит покупателю. Ручная выдача: вам придёт уведомление, а в «Истории покупок» появятся кнопки «Выдано» / «Отклонить». Автоматическая: текст уходит покупателю сразу и покупка закрывается.</p>
+        {items.length === 0 && <p className="muted">Своих призов пока нет.</p>}
+        {items.map((it, i) => (
+          <div key={it.id} className="stack" style={{ borderTop: '1px solid var(--c-line, #3a3a3c)', paddingTop: 12 }}>
+            <div className="row" style={{ alignItems: 'center' }}>
+              <span style={{ width: 72, height: 72, borderRadius: 12, background: '#2c2c2e', display: 'grid', placeItems: 'center', flex: 'none' }}>
+                {it.imageUrl ? <img src={it.imageUrl} alt="Предпросмотр" width={64} height={64} style={{ objectFit: 'contain' }} /> : <span className="muted" style={{ fontSize: 12 }}>нет</span>}
+              </span>
+              <label className="btn btn-sm" htmlFor={`shop-file-${i}`}>Загрузить картинку</label>
+              <input id={`shop-file-${i}`} type="file" accept="image/png,image/jpeg,image/webp,image/gif" style={{ position: 'absolute', left: -10000 }} onChange={(e) => onFile(i, e.target.files?.[0])} />
+              <Check label="Продаётся" checked={Boolean(it.enabled)} onChange={(v) => setItem(i, { enabled: v })} />
+              <Btn variant="danger" onClick={() => setItems(items.filter((_, k) => k !== i))}>Удалить</Btn>
+            </div>
+            <div className="row">
+              <Input label="Название" value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} />
+              <NumberInput label="Цена, звёзд" value={it.priceStars} min={1} onChange={(v) => setItem(i, { priceStars: Math.max(1, Math.round(v ?? 1)) })} />
+              <Select label="Выдача" value={it.mode} onChange={(e) => setItem(i, { mode: e.target.value })} options={[['MANUAL', 'Ручная (выдаёт админ)'], ['AUTO', 'Автоматическая (сразу)']]} />
+            </div>
+            <Input label="…или ссылка на картинку" value={it.imageUrl} onChange={(e) => setItem(i, { imageUrl: e.target.value })} placeholder="/shop/random-nft.png или https://…" />
+            <TextArea label="Текст покупателю после покупки" value={it.buyerText} rows={4} onChange={(e) => setItem(i, { buyerText: e.target.value })} hint="Бот отправит его в личку сразу после покупки" />
+          </div>
+        ))}
       </Card>
       <Card title="Каталог подарков Telegram" actions={<Btn disabled={busy} onClick={() => run(() => get('/admin/gift-shop?refresh=1'), 'Каталог обновлён', ['/admin/gift-shop'])}>Обновить каталог</Btn>}>
         <Table
@@ -70,9 +109,15 @@ export function GiftShop() {
           columns={[
             { key: 'd', title: 'Время', render: (p: X) => dt(p.createdAt) },
             { key: 'u', title: 'Игрок', render: (p: X) => userLabel(p.user) },
-            { key: 'g', title: 'Подарок', render: (p: X) => <span className="mono">{p.giftId}</span> },
+            { key: 'g', title: 'Подарок', render: (p: X) => itemName(p.giftId) ?? <span className="mono">{p.giftId}</span> },
             { key: 'pr', title: 'Цена, звёзд', render: (p: X) => p.priceStars },
             { key: 's', title: 'Статус', render: (p: X) => { const [t, tone] = STATUS[p.status] ?? [p.status, undefined]; return <Badge tone={tone as never}>{t}</Badge>; } },
+            { key: 'act', title: '', render: (p: X) => p.status === 'MANUAL' ? (
+              <span className="row">
+                <Btn variant="gold" disabled={busy} onClick={() => run(() => post(`/admin/gift-shop/purchases/${p.id}/fulfill`), 'Отмечено как выдано', ['/admin/gift-shop'])}>Выдано</Btn>
+                <Btn variant="danger" disabled={busy} onClick={() => run(() => post(`/admin/gift-shop/purchases/${p.id}/reject`), 'Отклонено, звёзды возвращены', ['/admin/gift-shop'])}>Отклонить</Btn>
+              </span>
+            ) : null },
             { key: 'er', title: 'Причина', render: (p: X) => <span className="muted">{p.error ?? ''}</span> },
           ]}
         />

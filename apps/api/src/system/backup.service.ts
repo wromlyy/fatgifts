@@ -6,7 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from './storage.service';
 import { EventsService } from '../common/events.service';
 import { loadEnv } from '../config/env';
-import { TG_MAX_BYTES, deleteMessage, sendBackup } from './tg-backup';
+import { TG_MAX_BYTES, deleteMessage, editBackup, sendBackup } from './tg-backup';
 
 /**
  * Бэкап SQLite: консистентный снимок `VACUUM INTO` (работает при WAL без остановки),
@@ -72,22 +72,40 @@ export class BackupService {
     } catch {
       sent = [];
     }
+    // Один и тот же файл в одном закреплённом сообщении: обновляем его на месте, чтобы не спамить чат.
+    const caption = `Бэкап БД · ${new Date().toISOString()}`;
     let ok = false;
-    for (const chatId of this.env.ADMIN_IDS) {
+    for (const last of [...sent].reverse()) {
       try {
-        const messageId = await sendBackup(token, chatId, name, gz, `Бэкап БД · ${reason} · ${new Date().toISOString()}`);
-        sent.push({ chatId, messageId });
-        ok = true;
-        break;
+        if (await editBackup(token, last.chatId, last.messageId, name, gz, caption)) {
+          // Прежние версии держали до 3 сообщений: лишние удаляем, остаётся одно.
+          for (const old of sent) if (old !== last) await deleteMessage(token, old.chatId, old.messageId);
+          sent = [last];
+          ok = true;
+          break;
+        }
       } catch (err) {
-        this.logger.warn({ msg: 'telegram backup failed', chatId, error: String((err as Error)?.message ?? err) });
+        this.logger.warn({ msg: 'telegram backup edit failed', error: String((err as Error)?.message ?? err) });
+      }
+    }
+    if (!ok) {
+      for (const chatId of this.env.ADMIN_IDS) {
+        try {
+          const messageId = await sendBackup(token, chatId, name, gz, caption);
+          // Старые сообщения-бэкапы убираем: в чате остаётся ровно одно.
+          for (const old of sent) await deleteMessage(token, old.chatId, old.messageId);
+          sent = [{ chatId, messageId }];
+          ok = true;
+          break;
+        } catch (err) {
+          this.logger.warn({ msg: 'telegram backup failed', chatId, error: String((err as Error)?.message ?? err) });
+        }
       }
     }
     if (!ok) {
       this.events.emit('alert', { kind: 'backup_failed', text: 'Бэкап в Telegram не отправлен: админу нужно написать боту /start' });
       return false;
     }
-    for (const old of sent.splice(0, Math.max(0, sent.length - 3))) await deleteMessage(token, old.chatId, old.messageId);
     await this.prisma.systemMeta.upsert({ where: { key: 'tgBackup' }, create: { key: 'tgBackup', value: JSON.stringify(sent) }, update: { value: JSON.stringify(sent) } });
     return true;
   }

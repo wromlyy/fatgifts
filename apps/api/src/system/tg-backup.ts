@@ -35,6 +35,25 @@ export async function sendBackup(token: string, chatId: string, name: string, gz
   return msg.message_id;
 }
 
+/**
+ * Заменить файл в уже отправленном (закреплённом) сообщении — без нового сообщения в чате.
+ * false — править нельзя (сообщение удалено/слишком старое): вызывающий отправит новое.
+ */
+export async function editBackup(token: string, chatId: string, messageId: number, name: string, gz: Buffer, caption: string): Promise<boolean> {
+  const form = new FormData();
+  form.set('chat_id', chatId);
+  form.set('message_id', String(messageId));
+  form.set('media', JSON.stringify({ type: 'document', media: 'attach://file', caption }));
+  form.set('file', new Blob([new Uint8Array(gz)], { type: 'application/gzip' }), name);
+  try {
+    await call(token, 'editMessageMedia', form);
+    return true;
+  } catch (err) {
+    if (err instanceof TgApiError) return false;
+    throw err;
+  }
+}
+
 export async function deleteMessage(token: string, chatId: string, messageId: number): Promise<void> {
   await call(token, 'deleteMessage', { chat_id: chatId, message_id: messageId }).catch(() => undefined);
 }

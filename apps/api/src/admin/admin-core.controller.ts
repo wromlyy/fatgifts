@@ -1,3 +1,4 @@
+import { requestIp } from '../risk/ip-guard.core';
 import { Body, Controller, Delete, Get, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import type { Prisma } from '@prisma/client';
@@ -55,12 +56,12 @@ export class AdminAuthController {
     const admin = await resolveAdmin(this.prisma, telegramId);
     const ticket = sha256(`${telegramId}:${Date.now()}:${secureInt(0, 1e9)}`).slice(0, 40);
     if (!admin) {
-      await this.audit.event('ADMIN_LOGIN_FAILED', { telegramId, ip: req.ip, reason: 'not_whitelisted' }, { severity: 'WARN' });
+      await this.audit.event('ADMIN_LOGIN_FAILED', { telegramId, ip: requestIp(req), reason: 'not_whitelisted' }, { severity: 'WARN' });
       return { step: 'code', ticket };
     }
     if (!this.telegram.enabled) {
       if (loadEnv().NODE_ENV === 'production') throw new AppError('BOT_DISABLED', 'Бот не настроен — вход невозможен', 503);
-      return this.issue(admin, req.ip ?? null);
+      return this.issue(admin, requestIp(req));
     }
     const code = String(secureInt(0, 1_000_000)).padStart(6, '0');
     await this.kv.setJson(`admin-2fa:${ticket}`, { telegramId, code: sha256(code), tries: 0 }, 300);
@@ -83,7 +84,7 @@ export class AdminAuthController {
     await this.kv.del(`admin-2fa:${ticket}`);
     const admin = await resolveAdmin(this.prisma, data.telegramId);
     if (!admin) throw new AppError('UNAUTHORIZED', 'Доступ отозван', 401);
-    return this.issue(admin, req.ip ?? null);
+    return this.issue(admin, requestIp(req));
   }
 
   /**
@@ -105,10 +106,10 @@ export class AdminAuthController {
     if (await this.kv.hit(`admin-login:${telegramId}`, 5, 900)) throw Errors.rateLimited();
     const admin = await resolveAdmin(this.prisma, telegramId);
     if (!admin) {
-      await this.audit.event('ADMIN_LOGIN_FAILED', { telegramId, ip: req.ip, via: 'mini-app' }, { severity: 'WARN' });
+      await this.audit.event('ADMIN_LOGIN_FAILED', { telegramId, ip: requestIp(req), via: 'mini-app' }, { severity: 'WARN' });
       throw new AppError('UNAUTHORIZED', 'Этого аккаунта нет в белом списке администраторов', 401);
     }
-    return this.issue(admin, req.ip ?? null);
+    return this.issue(admin, requestIp(req));
   }
 
   /** Проверка из Mini App до ввода пароля: этот Telegram-аккаунт — админ? */

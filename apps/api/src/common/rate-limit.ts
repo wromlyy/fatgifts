@@ -1,3 +1,4 @@
+import { requestIp } from '../risk/ip-guard.core';
 import { CanActivate, ExecutionContext, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
@@ -34,7 +35,7 @@ export class RateLimitGuard implements CanActivate {
     const opts =
       this.reflector.getAllAndOverride<RateLimitOptions>(RATE_LIMIT_KEY, [ctx.getHandler(), ctx.getClass()]) ?? DEFAULT;
     const bucket = opts.bucket ?? `${req.method}:${req.route?.path ?? req.path}`;
-    const keys = [`ip:${req.ip}`];
+    const keys = [`ip:${requestIp(req) ?? req.ip}`];
     const fp = req.header('x-device-id');
     if (fp && /^[a-f0-9]{16,64}$/.test(fp)) keys.push(`fp:${fp}`);
     if (req.userId) keys.push(`u:${req.userId}`);

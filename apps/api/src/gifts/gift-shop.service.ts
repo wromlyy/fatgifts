@@ -9,6 +9,7 @@ import { NotifyService } from '../bot/notify.service';
 import { KeyedMutex, MutexBusyError } from '../common/mutex';
 import { AppError, Errors } from '../common/errors';
 import { startOfUtcDay } from '../common/util';
+import type { GameSettings } from '@fw/shared';
 import { GiftShopError, buyCore, priceWithMarkup, type PurchaseRow } from './gift-shop.core';
 
 export interface ShopGift {
@@ -96,7 +97,10 @@ export class GiftShopService {
       }))
       .filter((g) => forAdmin || g.allowed)
       .sort((a, b) => a.price - b.price);
-    return { enabled: cfg.enabled, gifts };
+    const items = (cfg.customItems ?? [])
+      .filter((i) => forAdmin || i.enabled)
+      .map((i) => ({ id: `item_${i.id}`, name: i.name, imageUrl: i.imageUrl, price: i.priceStars, mode: i.mode, enabled: i.enabled }));
+    return { enabled: cfg.enabled, gifts, items };
   }
 
   /** Stars-баланс бота (getMyStarBalance). null — метод недоступен. */
@@ -145,6 +149,8 @@ export class GiftShopService {
     const today = await this.prisma.giftPurchase.count({ where: { userId, status: { not: 'FAILED' }, createdAt: { gte: startOfUtcDay(new Date()) } } });
     if (today >= cfg.dailyLimitPerUser) throw Errors.withdrawDenied('Лимит покупок на сегодня исчерпан');
 
+    if (giftId.startsWith('item_')) return this.buyItem(user, giftId, key, cfg);
+
     const { gifts } = await this.catalog(false);
     const gift = gifts.find((g) => g.id === giftId);
     if (!gift) throw Errors.notFound('Подарок');
@@ -186,5 +192,56 @@ export class GiftShopService {
       }
       throw e;
     }
+  }
+
+  /** Свой приз магазина: списание звёзд, сообщение покупателю из настроек, для ручных — заявка админам. */
+  private async buyItem(user: User, giftId: string, key: string, cfg: GameSettings['giftShop']) {
+    const item = (cfg.customItems ?? []).find((i) => i.enabled && `item_${i.id}` === giftId);
+    if (!item) throw Errors.notFound('Приз');
+    const row = await this.prisma.$transaction(async (tx) => {
+      const r = await tx.user.updateMany({ where: { id: user.id, coins: { gte: item.priceStars } }, data: { coins: { decrement: item.priceStars } } });
+      if (r.count === 0) return null;
+      return tx.giftPurchase.create({ data: { userId: user.id, giftId, priceStars: item.priceStars, status: item.mode === 'AUTO' ? 'PENDING' : 'MANUAL', idempotencyKey: key } });
+    });
+    if (!row) throw new AppError('NOT_ENOUGH_COINS', 'Не хватает звёзд на балансе', 400);
+
+    const text = item.buyerText?.trim() || `Вы купили «${item.name}». Спасибо!`;
+    const sent = await this.notify.toUser(user.telegramId, text).catch(() => ({ ok: false }));
+    if (item.mode === 'AUTO') {
+      if (!sent.ok) {
+        await this.prisma.$transaction([
+          this.prisma.user.update({ where: { id: user.id }, data: { coins: { increment: item.priceStars } } }),
+          this.prisma.giftPurchase.update({ where: { id: row.id }, data: { status: 'FAILED', error: 'Не удалось отправить сообщение покупателю' } }),
+        ]);
+        throw new AppError('GIFT_SHOP_FAILED', 'Не удалось отправить сообщение. Откройте бота (/start) и попробуйте снова. Звёзды вернулись на баланс', 400);
+      }
+      await this.prisma.giftPurchase.update({ where: { id: row.id }, data: { status: 'SENT' } });
+    } else {
+      const who = user.username ? `@${user.username}` : user.telegramId;
+      await this.notify
+        .alertAdmins(`shop_manual:${row.id}`, `🛒 Покупка в магазине: «${item.name}» за ${item.priceStars} ⭐. Покупатель ${who} (id ${user.telegramId}). Выдайте вручную и отметьте «Выдано» в админке (Магазин подарков → История).`)
+        .catch(() => undefined);
+    }
+    await this.audit.event('SHOP_ITEM_BOUGHT', { item: item.id, price: item.priceStars, mode: item.mode, purchaseId: row.id }, { userId: user.id });
+    return { ...row, status: item.mode === 'AUTO' ? 'SENT' : 'MANUAL' };
+  }
+
+  /** Ручная заявка: выдано (SENT) или отклонено с возвратом звёзд (FAILED). */
+  async resolveManual(id: string, done: boolean) {
+    const p = await this.prisma.giftPurchase.findUnique({ where: { id }, include: { user: true } });
+    if (!p || p.status !== 'MANUAL') throw Errors.validation('Заявка уже обработана');
+    if (done) {
+      const r = await this.prisma.giftPurchase.updateMany({ where: { id, status: 'MANUAL' }, data: { status: 'SENT' } });
+      if (r.count === 0) throw Errors.validation('Заявка уже обработана');
+      await this.notify.toUser(p.user.telegramId, '✅ Ваша покупка выдана. Спасибо!').catch(() => undefined);
+    } else {
+      await this.prisma.$transaction(async (tx) => {
+        const r = await tx.giftPurchase.updateMany({ where: { id, status: 'MANUAL' }, data: { status: 'FAILED', error: 'Отклонено администратором' } });
+        if (r.count === 0) throw Errors.validation('Заявка уже обработана');
+        await tx.user.update({ where: { id: p.userId }, data: { coins: { increment: p.priceStars } } });
+      });
+      await this.notify.toUser(p.user.telegramId, `Покупка отклонена, ${p.priceStars} ⭐ вернулись на баланс.`).catch(() => undefined);
+    }
+    return { ok: true };
   }
 }

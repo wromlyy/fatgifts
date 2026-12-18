@@ -16,7 +16,7 @@ import { RiskService, RiskSignal } from '../risk/risk.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { User } from '@prisma/client';
 import { IpGuardService } from '../risk/ip-guard.service';
-import { clientIp } from '../risk/ip-guard.core';
+import { requestIp } from '../risk/ip-guard.core';
 
 const AuthBody = z.object({ initData: z.string().min(10).max(4096), device: DeviceComponentsSchema.optional() });
 
@@ -60,7 +60,7 @@ export class AuthController {
 
     let deviceHash: string | null = null;
     if (device) {
-      const rec = await this.fingerprint.record(user.id, device, req.ip ?? null, { lastDeviceHash: user.lastDeviceHash, lastIp: user.lastIp });
+      const rec = await this.fingerprint.record(user.id, device, requestIp(req), { lastDeviceHash: user.lastDeviceHash, lastIp: user.lastIp });
       deviceHash = rec.hash;
       if (rec.deviceChanged || rec.ipChanged) {
         extra.push({ name: rec.deviceChanged ? 'device_changed' : 'ip_changed', points: 5, device: true });
@@ -69,10 +69,10 @@ export class AuthController {
       }
     }
     // Журнал входов и защита от мультиаккаунтов: за туннелем (Colab) IP берётся из X-Forwarded-For.
-    const ip = clientIp(req.ip ?? null, req.headers?.['x-forwarded-for']);
+    const ip = requestIp(req);
     const guard = await this.ipGuard.onLogin(user, ip, deviceHash);
     if (guard.banned) throw Errors.banned('Слишком много аккаунтов с одного IP');
-    await this.risk.assess(user, 'AUTH', { ip: req.ip, deviceHash, extra });
+    await this.risk.assess(user, 'AUTH', { ip: requestIp(req) ?? undefined, deviceHash, extra });
     await this.player.grantCampaignBonuses(user);
     user = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
 
