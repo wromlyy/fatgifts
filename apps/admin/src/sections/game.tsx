@@ -566,13 +566,13 @@ function NftByLink() {
               <p className="danger">Этот NFT уже есть в призах.</p>
             ) : (
               <>
-                <Check label="Добавить как фиксированный товар в копилку (без случайного выпадения)" checked={Boolean(w.inventoryOnly)} onChange={(v) => setW({ ...w, inventoryOnly: v })} />
+                <Check label="Добавить как фиксированный товар в копилку (без случайного выпадения)" checked={Boolean(w.inventoryOnly)} onChange={(v) => setW({ ...w, inventoryOnly: v, stock: v ? 1 : w.stock, weightPpm: v ? 0 : w.weightPpm, premiumWeightPpm: v ? 0 : w.premiumWeightPpm })} />
                 {w.inventoryOnly ? (
                   <>
                     <div className="grid-2" style={{ marginTop: 10 }}>
                       <NumberInput label="Цена за внутренние Stars" value={w.coinValue} min={0} onChange={(v) => setW({ ...w, coinValue: v ?? 0 })} />
                       <NumberInput label="Цена через Telegram Stars" value={w.starCost} min={0} onChange={(v) => setW({ ...w, starCost: v ?? 0 })} />
-                      <NumberInput label="Количество" value={w.stock} onChange={(v) => setW({ ...w, stock: v ?? 1 })} min={1} />
+                      <p className="muted">Количество: 1 (конкретный NFT — уникальный экземпляр)</p>
                       <Select label="Выдача" value={w.withdrawMode} onChange={(e) => setW({ ...w, withdrawMode: e.target.value })} options={[['MANUAL', 'Вручную — админ передаёт NFT'], ['AUTO', 'Автоматически с NFT-аккаунта']]} />
                     </div>
                     <p className="muted" style={{ fontSize: 13 }}>В каталог попадёт именно этот NFT по ссылке. Случайного выбора NFT при покупке нет. Для авто-выдачи он должен находиться на подключённом подарочном аккаунте.</p>
