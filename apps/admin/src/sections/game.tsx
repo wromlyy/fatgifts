@@ -20,7 +20,7 @@ export function Prizes() {
   return (
     <div className="stack">
       <Collectibles prizes={data ?? []} />
-      <Card title="Призы" actions={<Btn variant="gold" onClick={() => setEdit({ ...blank })}>Добавить приз</Btn>}>
+      <Card title="Призы и подарки" actions={<><Btn onClick={() => setEdit({ ...blank, type: 'REAL', wheels: [], weightPpm: 0, premiumWeightPpm: 0, coinValue: 0, starCost: 0, withdrawable: true, enabled: true })}>+ Подарок в инвентарь</Btn><Btn variant="gold" onClick={() => setEdit({ ...blank })}>Добавить приз</Btn></>}>
         <Table
           rows={data}
           rowKey={(p) => p.id}
@@ -84,7 +84,7 @@ function PrizeForm({ prize, busy, onSave, onDelete }: { prize: P; busy: boolean;
         <Input label="Название" value={p.name} onChange={(e) => set('name', e.target.value)} required />
         <Input label="Код (slug)" value={p.slug} onChange={(e) => set('slug', e.target.value)} pattern="[a-z0-9_-]{2,32}" required hint="латиница, 2–32 символа" />
         <Select label="Тип" value={p.type} onChange={(e) => set('type', e.target.value)} options={TYPES} />
-        <NumberInput label="Стоимость в звёздах" value={p.coinValue} onChange={(v) => set('coinValue', v ?? 0)} min={0} />
+        <NumberInput label="Цена за внутренние звёзды" value={p.coinValue} onChange={(v) => set('coinValue', v ?? 0)} min={0} />
         {p.type === 'COINS' && <NumberInput label="Начисляет звёзд" value={p.coinsAmount} onChange={(v) => set('coinsAmount', v ?? 0)} min={0} />}
         {p.type !== 'NFT' || !p.id ? (
           <>
@@ -100,7 +100,7 @@ function PrizeForm({ prize, busy, onSave, onDelete }: { prize: P; busy: boolean;
         )}
         <NumberInput label="Остаток (пусто — без лимита)" value={p.stock} onChange={(v) => set('stock', v)} min={0} />
         <Input label="telegramGiftId" value={p.telegramGiftId ?? ''} onChange={(e) => set('telegramGiftId', e.target.value || null)} hint="ID подарка из каталога (раздел «Подарочный аккаунт»)" />
-        <NumberInput label="Стоимость отправки, Stars" value={p.starCost} onChange={(v) => set('starCost', v ?? 0)} min={0} />
+        <NumberInput label="Цена за Telegram Stars" value={p.starCost} onChange={(v) => set('starCost', v ?? 0)} min={0} />
         <NumberInput label="Ширина сектора (visualWeight)" value={p.visualWeight} onChange={(v) => set('visualWeight', v ?? 10)} min={1} hint="Визуальная ширина, не вероятность" />
         <NumberInput label="Порядок" value={p.sortOrder} onChange={(v) => set('sortOrder', v ?? 0)} />
         <Input label="Цвет сектора (#RRGGBB)" value={p.color ?? ''} onChange={(e) => set('color', e.target.value || null)} />
