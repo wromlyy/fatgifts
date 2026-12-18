@@ -56,7 +56,7 @@ function InventoryProducts({ prizes }: { prizes: P[] }) {
         {edit && <PrizeForm prize={edit} busy={busy} onSave={async (p) => {
           if (!p.coinValue && !p.starCost) { toast('Укажите хотя бы одну цену', true); return; }
           if (p.type === 'VIRTUAL' && p.withdrawable && p.withdrawMode === 'AUTO' && !p.deliveryText?.trim()) { toast('Для авто-выдачи добавьте сообщение с товаром', true); return; }
-          const payload = { ...strip(p), wheels: [] };
+          const payload = { ...strip(p), wheels: [], withdrawable: true };
           const ok = await run(() => p.id ? put(`/admin/prizes/${p.id}`, payload) : post('/admin/prizes', payload), 'Товар сохранён', inv);
           if (ok) setEdit(null);
         }} onDelete={edit.id ? async () => {
@@ -143,7 +143,7 @@ function PrizeForm({ prize, busy, onSave, onDelete }: { prize: P; busy: boolean;
       <div className="grid-2">
         <Input label="Название" value={p.name} onChange={(e) => set('name', e.target.value)} required />
         <Input label="Код (slug)" value={p.slug} onChange={(e) => set('slug', e.target.value)} pattern="[a-z0-9_-]{2,32}" required hint="латиница, 2–32 символа" />
-        <Select label="Тип" value={p.type} onChange={(e) => set('type', e.target.value)} options={TYPES} />
+        <Select label="Тип" value={p.type} onChange={(e) => { const type = e.target.value; setP({ ...p, type, withdrawMode: type === 'NFT' ? 'MANUAL' : p.withdrawMode ?? 'AUTO' }); }} options={TYPES} />
         <NumberInput label="Цена за внутренние Stars" value={p.coinValue} onChange={(v) => set('coinValue', v ?? 0)} min={0} />
         {p.type === 'COINS' && <NumberInput label="Начисляет звёзд" value={p.coinsAmount} onChange={(v) => set('coinsAmount', v ?? 0)} min={0} />}
         {p.type !== 'NFT' || !p.id ? (
@@ -617,7 +617,7 @@ export function Nft() {
       <Modal open={Boolean(create)} title="Новый NFT-приз" onClose={() => setCreate(null)} wide>
         {create && <PrizeForm prize={create} busy={busy} onSave={async (np) => { const ok = await run(() => post('/admin/prizes', strip(np)), 'NFT добавлен на колёса', ['/admin/nft', '/admin/prizes', '/admin/wheel']); if (ok) setCreate(null); }} />}
       </Modal>
-      <Card title="Ультра-редкие призы (NFT)" actions={<Btn variant="gold" onClick={() => setCreate({ ...blank, type: 'NFT', name: 'NFT ', slug: `nft_${Date.now().toString(36)}`, weightPpm: 5, premiumWeightPpm: 5, stock: 1, coinValue: 0, starCost: 0, visualWeight: 8, wheels: ['REGULAR', 'PREMIUM'] })}>+ Добавить NFT</Btn>}>
+      <Card title="Ультра-редкие призы (NFT)" actions={<Btn variant="gold" onClick={() => setCreate({ ...blank, type: 'NFT', withdrawMode: 'MANUAL', name: 'NFT ', slug: `nft_${Date.now().toString(36)}`, weightPpm: 5, premiumWeightPpm: 5, stock: 1, coinValue: 0, starCost: 0, visualWeight: 8, wheels: ['REGULAR', 'PREMIUM'] })}>+ Добавить NFT</Btn>}>
         <p className="muted">Шанс от 0 до 100%. Для ультра-редких обычно 0,0001–0,0005% (≈1 из 200 000 и реже); вес берётся из «Пусто». Бонусы серии, друзей, акций и платных прокрутов на NFT не действуют. Если NFT выпал, но условия не выполнены или остаток 0 — результат заменяется на «Пусто» и пишется в журнал.</p>
         {data.prizes.map((p: P) => {
           const f = form[p.id] ?? {};
