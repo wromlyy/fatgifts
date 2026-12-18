@@ -136,8 +136,14 @@ export class WithdrawalService {
 
     // Подозрительные (риск, бан, блок) не отклоняются явно, а уходят на ручную модерацию.
     const suspicious = failed.length > 0 || user.shadowBanned;
-    // NFT (уникальный подарок) и призы без telegramGiftId автоматически не отправить — их выдаёт админ.
-    const manual = suspicious || item.prize.type === 'NFT' || !item.prize.telegramGiftId || item.prize.starCost > cfg.manualAboveStars || !cfg.autoEnabled || cfg.senderMode === 'MANUAL';
+    const autoCapable = item.prize.type === 'NFT'
+      ? Boolean(item.prize.nftSlug && item.prize.nftNumber)
+      : item.prize.type === 'VIRTUAL'
+        ? Boolean(item.prize.deliveryText?.trim())
+        : Boolean(item.prize.telegramGiftId);
+    // Режим можно задать для каждого товара. NFT в AUTO — только конкретный NFT по ссылке,
+    // VIRTUAL в AUTO — только если настроен текст авто-выдачи.
+    const manual = suspicious || item.prize.withdrawMode === 'MANUAL' || !autoCapable || item.prize.starCost > cfg.manualAboveStars || !cfg.autoEnabled || cfg.senderMode === 'MANUAL';
 
     const w = await this.prisma.$transaction(async (tx) => {
       const r = await tx.inventoryItem.updateMany({ where: { id: itemId, status: 'OWNED' }, data: { status: 'WITHDRAWING' } });
