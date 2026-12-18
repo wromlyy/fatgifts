@@ -39,7 +39,14 @@ export class InventoryService {
   /** Каталог копилки: подарки, которые можно забрать за звёзды. */
   async catalog() {
     const prizes = await this.prisma.prize.findMany({
-      where: { enabled: true, type: { in: ['REAL', 'VIRTUAL', 'NFT'] }, coinValue: { gt: 0 } },
+      where: {
+        enabled: true,
+        type: { in: ['REAL', 'VIRTUAL', 'NFT'] },
+        AND: [
+          { OR: [{ coinValue: { gt: 0 } }, { starCost: { gt: 0 } }] },
+          { OR: [{ stock: null }, { stock: { gt: 0 } }] },
+        ],
+      },
       orderBy: [{ coinValue: 'asc' }, { sortOrder: 'asc' }],
     });
     return prizes.map(prizeDto);
