@@ -24,6 +24,7 @@ import { MessagingService, stripButtonIcons } from '../system/messaging.service'
 import { fill, parseJson, startOfUtcDay } from '../common/util';
 import { CollectiblesService } from '../game/collectibles.service';
 import { WelcomeService } from './welcome.service';
+import { WithdrawalService } from '../gifts/withdrawal.service';
 
 type Btn = { text: string; style?: 'primary' | 'success' | 'danger'; callback_data?: string; url?: string; web_app?: { url: string }; switch_inline_query_chosen_chat?: { query: string; allow_user_chats?: boolean; allow_group_chats?: boolean; allow_channel_chats?: boolean } };
 type Kb = { inline_keyboard: Btn[][] };
@@ -79,6 +80,7 @@ export class AdminBotService {
     private readonly ipGuard: IpGuardService,
     private readonly nftPrizes: NftPrizeService,
     private readonly nftRender: NftRenderService,
+    private readonly withdrawals: WithdrawalService,
   ) {}
 
   /** ID премиум-эмодзи из присланного текста — в библиотеку, чтобы Mini App мог их показать (/api/emoji/:id). */
@@ -188,6 +190,32 @@ export class AdminBotService {
     try {
       if (/^gw./.test(cmd) && !can(a.role, 'giveaways.manage')) throw new Error('Нет права на розыгрыши');
       switch (cmd) {
+        case 'wa':
+        case 'wr': {
+          if (ctx.chat?.type !== 'private' || !can(a.role, 'withdrawals.manage')) throw new Error('Нет права подтверждать вывод');
+          const approve = cmd === 'wa';
+          const processed = approve
+            ? await this.withdrawals.approveReview(arg, a.telegramId)
+            : await this.withdrawals.returnToInventory(arg, 'REJECTED', {
+                rejectReason: 'Отклонено администратором',
+                userMessage: 'Подарок возвращён в инвентарь',
+                handledBy: a.telegramId,
+              }, true);
+          const text = processed
+            ? approve ? '✅ Принято. Заявка в очереди отправки.' : '❌ Отклонено. Подарок возвращён.'
+            : 'Заявка уже обработана или требуется проверка в админке.';
+          await ctx.answerCallbackQuery({ text, show_alert: !processed });
+          if (processed) {
+            await this.audit.admin(a, approve ? 'withdrawals.bot_approve' : 'withdrawals.bot_reject', arg);
+            const original = ctx.callbackQuery?.message;
+            if (original && 'text' in original && original.text) {
+              await ctx.editMessageText(`${original.text}
+
+${text}`, { reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
+            }
+          }
+          return;
+        }
         case 'home':
           await this.setState(from.id, null);
           await this.home(ctx, true);

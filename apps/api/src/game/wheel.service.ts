@@ -20,7 +20,7 @@ function nftDto(p: Prize): PrizeDto['nft'] {
 }
 
 export function prizeDto(p: Prize): PrizeDto {
-  return { id: p.id, slug: p.slug, name: p.name, imageUrl: p.imageUrl, type: p.type, coinValue: p.coinValue, priceStars: p.starCost > 0 ? p.starCost : p.coinValue, withdrawable: p.withdrawable, nft: nftDto(p) };
+  return { id: p.id, slug: p.slug, name: p.name, imageUrl: p.imageUrl, type: p.type, coinValue: p.coinValue, priceStars: p.starCost > 0 ? p.starCost : p.coinValue, withdrawable: p.withdrawable, telegramGiftId: p.telegramGiftId, nft: nftDto(p) };
 }
 
 /**

@@ -11,6 +11,7 @@ export interface PrizeDto {
   /** Цена в магазине, Telegram Stars (реальная цена подарка). */
   priceStars: number;
   withdrawable: boolean;
+  telegramGiftId?: string | null;
   /** NFT по ссылке t.me/nft: характеристики для карточки приза (null у обычных призов). */
   nft?: { url: string | null; model: NftAttrDto | null; backdrop: NftAttrDto | null; symbol: NftAttrDto | null; issued: string | null } | null;
 }

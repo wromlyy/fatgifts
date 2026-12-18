@@ -163,13 +163,35 @@ export class WithdrawalService {
     return this.toDto(w);
   }
 
+  /** Одобрение в личке передаёт заявку штатной очереди с её лимитами и паузами. */
+  async approveReview(id: string, handledBy: string) {
+    const w = await this.prisma.withdrawalRequest.findUnique({ where: { id }, include: { prize: true } });
+    if (!w || w.status !== 'PENDING' || !w.requiresManual) return false;
+    const cfg = await this.settings.get('withdrawal');
+    if (!cfg.autoEnabled || cfg.senderMode !== 'USERBOT' || !(w.prize.type === 'NFT' ? w.prize.nftSlug : w.prize.telegramGiftId)) {
+      throw Errors.notAllowed('Для этого подарка нужна ручная отправка через админку');
+    }
+    if (w.errorCode === 'INTERRUPTED') throw Errors.notAllowed('Сначала проверьте результат предыдущей отправки в админке');
+    const updated = await this.prisma.withdrawalRequest.updateMany({
+      where: { id, status: 'PENDING', requiresManual: true },
+      data: { requiresManual: false, nextAttemptAt: null, handledBy, userMessage: 'Заявка одобрена и ожидает отправки' },
+    });
+    return updated.count > 0;
+  }
+
   /** Возврат подарка в копилку (ошибка отправки, отмена админом). */
-  async returnToInventory(withdrawalId: string, status: 'FAILED' | 'REJECTED', data: { errorCode?: string; userMessage?: string; rejectReason?: string; handledBy?: string }) {
+  async returnToInventory(withdrawalId: string, status: 'FAILED' | 'REJECTED', data: { errorCode?: string; userMessage?: string; rejectReason?: string; handledBy?: string }, reviewOnly = false) {
     const w = await this.prisma.$transaction(async (tx) => {
-      const w = await tx.withdrawalRequest.findUniqueOrThrow({ where: { id: withdrawalId } });
-      if (['SENT', 'RECEIVED', 'REJECTED', 'FAILED'].includes(w.status)) return null;
+      const w = await tx.withdrawalRequest.findUnique({ where: { id: withdrawalId } });
+      if (!w || !['PENDING', 'PROCESSING'].includes(w.status)) return null;
+      if (reviewOnly && (w.status !== 'PENDING' || !w.requiresManual || w.errorCode === 'INTERRUPTED')) return null;
+      const updated = await tx.withdrawalRequest.updateMany({
+        where: { id: withdrawalId, status: w.status, ...(reviewOnly ? { requiresManual: true } : {}) },
+        data: { status, ...data },
+      });
+      if (updated.count === 0) return null;
       await tx.inventoryItem.updateMany({ where: { id: w.inventoryItemId, status: 'WITHDRAWING' }, data: { status: 'OWNED' } });
-      return tx.withdrawalRequest.update({ where: { id: withdrawalId }, data: { status, ...data } });
+      return { ...w, status, ...data };
     });
     if (w) this.events.emit('withdrawal.updated', { withdrawalId, userId: w.userId, status });
     return w;

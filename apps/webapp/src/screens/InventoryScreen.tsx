@@ -1,24 +1,67 @@
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PaperPlaneTilt } from '@phosphor-icons/react';
 import type { InventoryItemDto, PrizeDto, WithdrawalDto } from '@fw/shared';
 import { GlassButton, GlassModal, Skeleton } from '../ui/glass';
 import { EmptyState, NftAttrs, PrizeImage, ScreenHeader, StarIcon } from '../ui/common';
 import { patchMe, useInventory, useMe, useProfile, type InventoryData } from '../hooks';
-import { post, randomKey } from '../lib/api';
+import { get, post, randomKey } from '../lib/api';
 import { haptic, openInvoice } from '../lib/tg';
 import { plural, timeAgo } from '../lib/format';
 import { errorText, guarded, useApp } from '../store';
-import { ShopContent } from './GiftShopSheet';
 import { ClaimNote } from './WheelScreen';
 
 const STATUS_PILL: Record<string, string> = { PENDING: 'pill-gray', PROCESSING: 'pill-orange', SENT: 'pill-blue', RECEIVED: 'pill-green', REJECTED: 'pill-red', FAILED: 'pill-red' };
+
+interface ShopOffer {
+  id: string;
+  name: string;
+  imageUrl?: string;
+  emoji?: string | null;
+  type?: string;
+  mode?: 'MANUAL' | 'GIFT' | 'AUTO';
+  price: number;
+}
+
+interface GiftCatalog {
+  enabled: boolean;
+  gifts: { id: string; emoji: string | null; price: number }[];
+  items?: (ShopOffer & { telegramGiftId?: string })[];
+}
+
+interface ShopCard {
+  key: string;
+  prize?: PrizeDto;
+  offer?: ShopOffer;
+}
+
+function shopCards(prizes: PrizeDto[], shop?: GiftCatalog) {
+  const cards = new Map<string, ShopCard>();
+  for (const prize of prizes) {
+    const key = prize.telegramGiftId ? `gift:${prize.telegramGiftId}` : `prize:${prize.id}`;
+    if (!cards.has(key)) cards.set(key, { key, prize });
+  }
+  if (!shop?.enabled) return [...cards.values()];
+  for (const item of shop.items ?? []) {
+    const key = item.telegramGiftId ? `gift:${item.telegramGiftId}` : item.id;
+    const card = cards.get(key);
+    if (!card) cards.set(key, { key, offer: item });
+    else if (!card.offer) card.offer = item;
+    else cards.set(item.id, { key: item.id, offer: item });
+  }
+  for (const gift of shop.gifts) {
+    const key = `gift:${gift.id}`;
+    if (!cards.has(key)) cards.set(key, { key, offer: { ...gift, name: 'Подарок Telegram' } });
+  }
+  return [...cards.values()];
+}
 
 /** «Инвентарь»: подарки (вывод в Telegram / обмен), витрина за звёзды, история выводов. */
 export function InventoryScreen() {
   const me = useMe().data;
   const inv = useInventory();
   const profile = useProfile();
+  const shop = useQuery({ queryKey: ['gift-shop'], queryFn: () => get<GiftCatalog>('/gift-shop') });
   const qc = useQueryClient();
   const toast = useApp((s) => s.toast);
   const [tab, setTab] = useState<'gifts' | 'withdrawals'>('gifts');
@@ -26,6 +69,8 @@ export function InventoryScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const coins = inv.data?.coins ?? me?.coins ?? 0;
   const withdrawals = profile.data?.withdrawals ?? [];
+  const showWithdrawals = Boolean(me?.isAdmin && tab === 'withdrawals');
+  const cards = shopCards(inv.data?.catalog ?? [], shop.data);
 
   const refresh = () => {
     for (const k of ['inventory', 'me', 'profile', 'gift-shop']) qc.invalidateQueries({ queryKey: [k] });
@@ -89,6 +134,21 @@ export function InventoryScreen() {
       toast(`«${p.name}» добавлен в инвентарь`, 'success');
     });
 
+  const buyOffer = (offer: ShopOffer) =>
+    run(offer.id, async () => {
+      const key = randomKey();
+      const result = await guarded(() => post<{ status: string }>('/gift-shop/buy', { giftId: offer.id, key }));
+      if (result.status === 'FAILED') {
+        toast('Покупка не прошла. Звёзды возвращены.', 'error');
+        return;
+      }
+      haptic.success();
+      const message = result.status === 'MANUAL' ? 'Заявка принята. Администратор выдаст товар вручную.'
+        : result.status === 'PENDING' ? 'Подарок отправляется'
+        : offer.mode === 'AUTO' ? 'Сообщение отправлено в бот' : 'Подарок отправлен в Telegram';
+      toast(message, 'success');
+    });
+
   const received = (w: WithdrawalDto) =>
     run(w.id, async () => {
       await post(`/withdrawals/${w.id}/received`);
@@ -106,12 +166,12 @@ export function InventoryScreen() {
         </div>
       </div>
 
-      <div className="seg-ctl mb-3.5" role="group" aria-label="Раздел инвентаря">
+      {me?.isAdmin && <div className="seg-ctl mb-3.5" role="group" aria-label="Раздел инвентаря">
         <button type="button" aria-pressed={tab === 'gifts'} onClick={() => setTab('gifts')}>Подарки{inv.data ? ` · ${inv.data.items.length}` : ''}</button>
         <button type="button" aria-pressed={tab === 'withdrawals'} onClick={() => setTab('withdrawals')}>Выводы{withdrawals.length ? ` · ${withdrawals.length}` : ''}</button>
-      </div>
+      </div>}
 
-      {tab === 'gifts' ? (
+      {!showWithdrawals ? (
         <>
           {inv.isLoading && <Skeleton className="h-40 w-full" />}
           {inv.data && inv.data.items.length === 0 && <div className="section"><EmptyState title="Подарков пока нет" text="Крутите колесо и участвуйте в розыгрышах — выигрыши появятся здесь" /></div>}
@@ -128,25 +188,36 @@ export function InventoryScreen() {
           </div>
           {inv.data && inv.data.items.length > 0 && <p className="foot-note">Нажмите на подарок, чтобы отправить его себе в Telegram или обменять на звёзды.</p>}
 
-          <ShopContent open inventory />
-          <div className="sec-hd"><h2>Магазин</h2><span>цены Telegram</span></div>
+          <div className="sec-hd"><h2>Магазин</h2></div>
           <div className="gifts">
-            {inv.data?.catalog.map((p) => (
-              <div key={p.id} className="gcard">
-                <PrizeImage prize={p} size={64} className="mx-auto" />
-                <span className="nm">{p.name}</span>
-                <GlassButton size="sm" variant="gold" className="mt-2 w-full !min-h-[44px] !gap-1 !px-2 !text-[14px]" disabled={busy === p.id} onClick={() => buy(p)} aria-label={`Купить «${p.name}» за ${p.priceStars} Telegram Stars`}>
-                  Купить <StarIcon size={13} />{p.priceStars}
-                </GlassButton>
-                {coins >= p.coinValue && p.coinValue > 0 && (
-                  <button type="button" className="mt-1 min-h-[44px] w-full text-[12px] leading-tight text-[var(--link)]" disabled={busy === p.id} onClick={() => takeForCoins(p)}>
-                    или за {p.coinValue} {plural(p.coinValue, 'звезду', 'звезды', 'звёзд')} с баланса
-                  </button>
-                )}
-              </div>
-            ))}
+            {cards.map(({ key, prize, offer }) => {
+              const name = offer?.name ?? prize?.name;
+              const price = offer?.price ?? prize?.coinValue ?? 0;
+              return (
+                <div key={key} className="gcard">
+                  {offer?.imageUrl ? <img className="mx-auto h-16 w-16 object-contain" src={offer.imageUrl} alt="" />
+                    : prize ? <PrizeImage prize={prize} size={64} className="mx-auto" />
+                    : <span className="grid h-16 place-items-center text-[36px]" aria-hidden>{offer?.emoji ?? '🎁'}</span>}
+                  <span className="nm">{name}</span>
+                  {offer?.type && <span className="text-[12px] text-muted">{offer.type}</span>}
+                  {prize && (
+                    <GlassButton size="sm" variant="gold" className="mt-2 w-full !min-h-[44px] !gap-1 !px-2 !text-[14px]" disabled={busy === prize.id} onClick={() => buy(prize)} aria-label={`Купить «${name}» за ${prize.priceStars} Telegram Stars`}>
+                      Купить <StarIcon size={13} />{prize.priceStars}
+                    </GlassButton>
+                  )}
+                  {!prize && offer ? (
+                    <GlassButton size="sm" variant="gold" className="mt-2 w-full !min-h-[44px] !gap-1 !px-2 !text-[14px]" disabled={busy !== null || coins < price} onClick={() => buyOffer(offer)} aria-label={`Купить «${name}» за ${price} звёзд с баланса`}>
+                      Купить <StarIcon size={13} />{price}
+                    </GlassButton>
+                  ) : prize && price > 0 && coins >= price ? (
+                    <button type="button" className="mt-1 min-h-[44px] w-full text-[12px] leading-tight text-[var(--link)]" disabled={busy !== null} onClick={() => offer ? buyOffer(offer) : takeForCoins(prize)}>
+                      или за {price} {plural(price, 'звезду', 'звезды', 'звёзд')} с баланса
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
-          <p className="foot-note">Оплата Telegram Stars внутри Telegram. Купленный подарок можно отправить себе или обменять на звёзды.</p>
         </>
       ) : (
         <div className="section">

@@ -35,10 +35,31 @@ export class NotifyService implements OnModuleInit {
   }
 
   private async onWithdrawal(id: string, status: string) {
-    if (status !== 'SENT' && status !== 'FAILED') return;
+    if (status !== 'SENT' && status !== 'FAILED' && status !== 'PENDING' && status !== 'REJECTED') return;
     const w = await this.prisma.withdrawalRequest.findUnique({ where: { id }, include: { user: true, prize: true } });
     if (!w) return;
+    if (status === 'PENDING') {
+      if (w.status !== 'PENDING' || !w.requiresManual) return;
+      const who = w.user.username ? `@${w.user.username}` : w.user.firstName ?? w.user.telegramId;
+      const text = `📦 Вывод на проверке
+Подарок: ${w.prize.name}
+Стоимость: ${w.prize.starCost} ⭐
+Игрок: ${who} (ID ${w.user.telegramId})`;
+      const reply_markup = { inline_keyboard: [[
+        { text: '✅ Принять', callback_data: `ab:wa:${w.id}` },
+        { text: '❌ Отклонить', callback_data: `ab:wr:${w.id}` },
+      ]] };
+      for (const id of await this.adminsWith('withdrawals.manage')) {
+        const result = await this.telegram.send(id, text, { reply_markup });
+        if (!result.ok) this.logger.warn({ msg: 'withdrawal review notify failed', withdrawalId: w.id, admin: id, error: result.description });
+      }
+      return;
+    }
     const chat = w.user.chatId ?? w.user.telegramId;
+    if (status === 'REJECTED') {
+      await this.toUser(chat, `Заявка на вывод «${w.prize.name}» отклонена. Подарок возвращён в инвентарь.`, true);
+      return;
+    }
     if (status === 'SENT') {
       await this.toUser(chat, fill(await this.settings.text('bot.giftSent'), { prize: w.prize.name }), true);
       return;

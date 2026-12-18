@@ -75,7 +75,7 @@ export class GiftShopService {
   }
 
   /** Каталог с ценами и признаком «продаётся». forAdmin — показать и выключенные. */
-  async catalog(forAdmin = false): Promise<{ enabled: boolean; gifts: ShopGift[]; items: { id: string; name: string; type?: string; imageUrl: string; price: number; mode: string; enabled: boolean }[] }> {
+  async catalog(forAdmin = false): Promise<{ enabled: boolean; gifts: ShopGift[]; items: { id: string; name: string; type?: string; imageUrl: string; price: number; mode: string; enabled: boolean; telegramGiftId?: string }[] }> {
     const cfg = await this.settings.get('giftShop');
     let raw: TgGift[] = [];
     try {
@@ -99,7 +99,7 @@ export class GiftShopService {
       .sort((a, b) => a.price - b.price);
     const items = (cfg.customItems ?? [])
       .filter((i) => forAdmin || i.enabled)
-      .map((i) => ({ id: `item_${i.id}`, name: i.name, type: i.type, imageUrl: i.imageUrl, price: i.priceStars, mode: i.mode, enabled: i.enabled }));
+      .map((i) => ({ id: `item_${i.id}`, name: i.name, type: i.type, imageUrl: i.imageUrl, price: i.priceStars, mode: i.mode, enabled: i.enabled, telegramGiftId: i.mode === 'GIFT' ? i.telegramGiftId : undefined }));
     return { enabled: cfg.enabled, gifts, items };
   }
 

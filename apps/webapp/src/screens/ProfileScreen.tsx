@@ -1,6 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
 import { ArrowLeft, CaretRight, ChatCircleText, Gift, Info, ShieldCheck } from '@phosphor-icons/react';
-import { GiftShopSheet } from './GiftShopSheet';
 import { GlassButton, GlassSheet, Skeleton } from '../ui/glass';
 import { Avatar, Stat } from '../ui/common';
 import { useProfile, useWheel } from '../hooks';
@@ -15,7 +14,6 @@ export function ProfileScreen() {
   const setTab = useApp((s) => s.setTab);
   const [supportOpen, setSupportOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
-  const [shopOpen, setShopOpen] = useState(false);
   const p = profile.data;
 
   if (!p) {
@@ -51,7 +49,7 @@ export function ProfileScreen() {
       </div>
 
       <div className="section mt-5">
-        <button type="button" className="cell w-full text-left" onClick={() => setShopOpen(true)}>
+        <button type="button" className="cell w-full text-left" onClick={() => setTab('inventory')}>
           <span className="sq sq-green" aria-hidden><Gift size={18} weight="bold" /></span>
           <span className="t">Магазин подарков за звёзды</span>
           <CaretRight size={16} className="text-muted" aria-hidden />
@@ -74,9 +72,7 @@ export function ProfileScreen() {
           </button>
         )}
       </div>
-      <p className="foot-note">История выводов подарков — во вкладке «Инвентарь».</p>
       <SupportSheet open={supportOpen} onClose={() => setSupportOpen(false)} />
-      <GiftShopSheet open={shopOpen} onClose={() => setShopOpen(false)} />
       <GlassSheet open={rulesOpen} onClose={() => setRulesOpen(false)} title="Правила">
         <p className="whitespace-pre-line pb-2 text-[15px] leading-relaxed text-muted">{wheel.data?.rules}</p>
       </GlassSheet>
