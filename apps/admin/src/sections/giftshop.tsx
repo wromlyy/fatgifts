@@ -1,3 +1,4 @@
+import { RANDOM_NFT_SHOP_ITEM_ID } from '@fw/shared';
 import { useEffect, useState } from 'react';
 import { Badge, Btn, Card, Check, Input, NumberInput, Select, Stat, Table, TextArea } from '../ui';
 import { dt, get, post, put, upload } from '../api';
@@ -8,6 +9,7 @@ type X = any;
 
 const STATUS: Record<string, [string, 'ok' | 'bad' | undefined]> = {
   SENT: ['Отправлен', 'ok'],
+  INVENTORY: ['Добавлен в инвентарь', 'ok'],
   FAILED: ['Ошибка, звёзды вернулись', 'bad'],
   PENDING: ['Отправляется', undefined],
   MANUAL: ['Ждёт выдачи', undefined],
@@ -86,16 +88,16 @@ export function GiftShop() {
               <Input label="Тип" maxLength={32} placeholder="NFT, подарок…" value={it.type ?? ''} onChange={(e) => setItem(i, { type: e.target.value })} />
               <Input label="Название" maxLength={64} value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} />
               <NumberInput label="Цена, звёзд" value={it.priceStars} min={1} onChange={(v) => setItem(i, { priceStars: Math.max(1, Math.round(v ?? 1)) })} />
-              <Select label="Выдача" value={it.mode} onChange={(e) => setItem(i, { mode: e.target.value })} options={[['MANUAL', 'Ручная (выдаёт админ)'], ['GIFT', 'Автовыдача по ID подарка'], ['AUTO', 'Только сообщение в боте']]} />
+              {it.id === RANDOM_NFT_SHOP_ITEM_ID ? <p className="muted">В инвентарь. NFT выдаётся вручную после заявки на вывод.</p> : <Select label="Выдача" value={it.mode} onChange={(e) => setItem(i, { mode: e.target.value })} options={[['MANUAL', 'Ручная (выдаёт админ)'], ['GIFT', 'Автовыдача по ID подарка'], ['AUTO', 'Только сообщение в боте']]} />}
             </div>
-            {it.mode === 'GIFT' && (
+            {it.id !== RANDOM_NFT_SHOP_ITEM_ID && it.mode === 'GIFT' && (
               <div className="row">
                 <Input label="ID подарка Telegram" inputMode="numeric" maxLength={20} value={it.telegramGiftId ?? ''} onChange={(e) => setItem(i, { telegramGiftId: e.target.value.trim() })} hint="Укажите ID или выберите подарок из списка" />
                 <Select label="Подарок и расход бота" value={it.telegramGiftId ?? ''} onChange={(e) => setItem(i, { telegramGiftId: e.target.value })} options={[[ '', 'Выберите подарок' ], ...data.gifts.map((g: X): [string, string] => [g.id, `${g.emoji ?? '🎁'} · ${g.starCount} ⭐ · ${g.id}`])]} />
               </div>
             )}
             <Input label="…или ссылка на картинку" value={it.imageUrl} onChange={(e) => setItem(i, { imageUrl: e.target.value })} placeholder="/shop/random-nft.png или https://…" />
-            <TextArea label="Текст покупателю после покупки" value={it.buyerText} rows={4} onChange={(e) => setItem(i, { buyerText: e.target.value })} hint="Бот отправит его в личку сразу после покупки" />
+            {it.id !== RANDOM_NFT_SHOP_ITEM_ID && <TextArea label="Текст покупателю после покупки" value={it.buyerText} rows={4} onChange={(e) => setItem(i, { buyerText: e.target.value })} hint="Бот отправит его в личку сразу после покупки" />}
           </div>
         ))}
       </Card>

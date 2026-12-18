@@ -4,16 +4,20 @@ import { GiftShopService } from '../dist/gifts/gift-shop.service.js';
 
 const telegramGiftId = '5170145012310081615';
 
-function fixture(mode, fail = false) {
+function fixture(mode, fail = false, itemId = 'nft') {
   const user = { id: 'u', telegramId: '12345', captchaPassedAt: new Date(), coins: 150 };
   let row;
   const calls = [];
+  const inventory = [];
+  let prize;
   const db = {
     user: {
       findUniqueOrThrow: async () => user,
-      updateMany: async ({ data }) => { user.coins -= data.coins.decrement; return { count: 1 }; },
+      updateMany: async ({ where, data }) => { if (user.coins < where.coins.gte) return { count: 0 }; user.coins -= data.coins.decrement; return { count: 1 }; },
       update: async ({ data }) => { user.coins += data.coins.increment; },
     },
+    prize: { upsert: async ({ create }) => (prize = { id: 'prize', ...create }) },
+    inventoryItem: { create: async ({ data }) => inventory.push({ ...data, prize }) },
     giftPurchase: {
       count: async () => 0,
       findUnique: async () => row,
@@ -24,7 +28,7 @@ function fixture(mode, fail = false) {
   };
   const settings = { get: async () => ({
     enabled: true, dailyLimitPerUser: 3, markupPercent: 20, allowedGiftIds: ['other'],
-    customItems: [{ id: 'nft', type: 'NFT', name: 'Test', priceStars: 99, mode, telegramGiftId, enabled: true }],
+    customItems: [{ id: itemId, type: 'NFT', name: 'Test', priceStars: 99, mode, telegramGiftId, enabled: true }],
   }) };
   const telegram = { enabled: true, raw: { sendGift: async (args) => {
     calls.push(args);
@@ -33,7 +37,7 @@ function fixture(mode, fail = false) {
   const kv = { getJson: async () => [{ id: telegramGiftId, star_count: 15 }] };
   const notify = { toUser: async () => ({ ok: true }), alertAdmins: async () => {} };
   const shop = new GiftShopService(db, settings, telegram, kv, { event: async () => {} }, notify);
-  return { shop, user, calls, buy: () => shop.buy(user, 'item_nft', 'test-key-001') };
+  return { shop, user, calls, inventory, buy: () => shop.buy(user, `item_${itemId}`, 'test-key-001') };
 }
 
 test('custom gift uses exact Telegram ID, configured price and one debit on retry', async () => {
@@ -60,6 +64,31 @@ test('manual NFT creates a request without sending a Telegram gift', async () =>
   assert.equal((await buy()).status, 'MANUAL');
   assert.equal(calls.length, 0);
   assert.equal(user.coins, 51);
+});
+
+test('random NFT purchase credits one withdrawable, exchangeable inventory item', async () => {
+  const { user, calls, inventory, buy } = fixture('MANUAL', false, 'random_nft');
+  assert.equal((await buy()).status, 'INVENTORY');
+  assert.equal((await buy()).status, 'INVENTORY');
+  assert.equal(user.coins, 51);
+  assert.equal(calls.length, 0);
+  assert.equal(inventory.length, 1);
+  const { prize, source, idemKey } = inventory[0];
+  assert.equal(source, 'PURCHASE');
+  assert.equal(idemKey, 'gift-shop:sale');
+  assert.equal(prize.type, 'NFT');
+  assert.equal(prize.withdrawable, true);
+  assert.equal(prize.coinValue, 99);
+  assert.equal(prize.starCost, 99);
+  assert.equal(prize.enabled, false);
+});
+
+test('random NFT cannot be bought without enough balance', async () => {
+  const { user, inventory, buy } = fixture('MANUAL', false, 'random_nft');
+  user.coins = 10;
+  await assert.rejects(buy(), { code: 'NOT_ENOUGH_COINS' });
+  assert.equal(user.coins, 10);
+  assert.equal(inventory.length, 0);
 });
 
 test('grammY receives no arguments for the gift catalog and bot balance', async () => {

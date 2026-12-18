@@ -16,6 +16,8 @@ export interface ShopCustomItem {
   buyerText: string;
 }
 
+export const RANDOM_NFT_SHOP_ITEM_ID = 'random_nft';
+
 export interface GameSettings {
   chance: {
     basePpm: number; // 1% = 10 000
@@ -290,14 +292,14 @@ export const DEFAULT_SETTINGS: GameSettings = {
     dailyLimitPerUser: 5,
     customItems: [
       {
-        id: 'random_nft',
+        id: RANDOM_NFT_SHOP_ITEM_ID,
         name: 'Рандом NFT',
         type: 'NFT',
         imageUrl: '/shop/random-nft.png',
         priceStars: 500,
         mode: 'MANUAL',
         enabled: true,
-        buyerText: '🎁 Вы купили «Рандом NFT»!\n\nЗаявка принята: случайный NFT выдаёт администратор вручную. Мы напишем вам, как только он будет отправлен.',
+        buyerText: '🎁 Вы купили «Рандом NFT»!\n\nNFT добавлен в инвентарь. Его можно вывести или обменять на звёзды.',
       },
     ],
   },

@@ -9,7 +9,8 @@ import { NotifyService } from '../bot/notify.service';
 import { KeyedMutex, MutexBusyError } from '../common/mutex';
 import { AppError, Errors } from '../common/errors';
 import { startOfUtcDay } from '../common/util';
-import type { GameSettings } from '@fw/shared';
+import { RANDOM_NFT_SHOP_ITEM_ID, type ShopCustomItem } from '@fw/shared';
+import { sha256 } from '../common/crypto';
 import { GiftShopError, buyCore, priceWithMarkup, type PurchaseRow } from './gift-shop.core';
 
 export interface ShopGift {
@@ -95,7 +96,7 @@ export class GiftShopService {
       .sort((a, b) => a.price - b.price);
     const items = (cfg.customItems ?? [])
       .filter((i) => forAdmin || i.enabled)
-      .map((i) => ({ id: `item_${i.id}`, name: i.name, type: i.type, imageUrl: i.imageUrl, price: i.priceStars, mode: i.mode, enabled: i.enabled, telegramGiftId: i.mode === 'GIFT' ? i.telegramGiftId : undefined }));
+      .map((i) => ({ id: `item_${i.id}`, name: i.name, type: i.type, imageUrl: i.imageUrl, price: i.priceStars, mode: i.mode, enabled: i.enabled, telegramGiftId: i.mode === 'GIFT' && i.id !== RANDOM_NFT_SHOP_ITEM_ID ? i.telegramGiftId : undefined }));
     return { enabled: cfg.enabled, gifts, items };
   }
 
@@ -147,7 +148,8 @@ export class GiftShopService {
 
     const item = cfg.customItems?.find((i) => i.enabled && `item_${i.id}` === giftId);
     if (giftId.startsWith('item_') && !item) throw Errors.notFound('Товар');
-    if (item && item.mode !== 'GIFT') return this.buyItem(user, giftId, key, cfg);
+    if (item?.id === RANDOM_NFT_SHOP_ITEM_ID) return this.buyInventoryNft(user.id, giftId, key, item);
+    if (item && item.mode !== 'GIFT') return this.buyItem(user, giftId, key, item);
 
     // В истории остаётся код товара. ID для sendGift и цена берутся только из настроек.
     const { gifts } = await this.catalog(Boolean(item));
@@ -197,10 +199,35 @@ export class GiftShopService {
     }
   }
 
+  private async buyInventoryNft(userId: string, giftId: string, key: string, item: ShopCustomItem) {
+    // Цена обмена и оформление сохраняются для уже купленных NFT при изменении товара.
+    const slug = `shop-random-nft-${sha256(JSON.stringify([item.priceStars, item.name, item.imageUrl]))}`;
+    return this.prisma.$transaction(async (tx) => {
+      const debit = await tx.user.updateMany({
+        where: { id: userId, coins: { gte: item.priceStars } },
+        data: { coins: { decrement: item.priceStars } },
+      });
+      if (!debit.count) throw new AppError('NOT_ENOUGH_COINS', 'Не хватает звёзд на балансе', 400);
+      const purchase = await tx.giftPurchase.create({
+        data: { userId, giftId, priceStars: item.priceStars, status: 'INVENTORY', idempotencyKey: key },
+      });
+      const prize = await tx.prize.upsert({
+        where: { slug },
+        update: {},
+        create: {
+          slug, name: item.name, imageUrl: item.imageUrl, type: 'NFT',
+          starCost: item.priceStars, coinValue: item.priceStars, withdrawable: true, enabled: false,
+        },
+      });
+      await tx.inventoryItem.create({
+        data: { userId, prizeId: prize.id, source: 'PURCHASE', idemKey: `gift-shop:${purchase.id}` },
+      });
+      return purchase;
+    });
+  }
+
   /** Свой приз магазина: списание звёзд, сообщение покупателю из настроек, для ручных — заявка админам. */
-  private async buyItem(user: User, giftId: string, key: string, cfg: GameSettings['giftShop']) {
-    const item = (cfg.customItems ?? []).find((i) => i.enabled && `item_${i.id}` === giftId);
-    if (!item) throw Errors.notFound('Приз');
+  private async buyItem(user: User, giftId: string, key: string, item: ShopCustomItem) {
     const row = await this.prisma.$transaction(async (tx) => {
       const r = await tx.user.updateMany({ where: { id: user.id, coins: { gte: item.priceStars } }, data: { coins: { decrement: item.priceStars } } });
       if (r.count === 0) return null;
