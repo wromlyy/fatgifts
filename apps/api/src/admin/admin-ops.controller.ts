@@ -79,8 +79,9 @@ export class AdminOpsController {
   @Post('withdrawals/:id/send')
   @RequirePerm('withdrawals.manage')
   async sendNow(@Param('id') id: string, @CurrentAdmin() admin: AdminPrincipal) {
-    const w = await this.prisma.withdrawalRequest.findUniqueOrThrow({ where: { id } });
+    const w = await this.prisma.withdrawalRequest.findUniqueOrThrow({ where: { id }, include: { prize: true } });
     if (!['PENDING', 'FAILED'].includes(w.status)) throw Errors.notAllowed('Заявка уже обработана');
+    if (w.prize.withdrawMode === 'MANUAL') throw Errors.notAllowed('Этот товар настроен на ручную выдачу');
     if (w.status === 'FAILED') {
       const item = await this.prisma.inventoryItem.updateMany({ where: { id: w.inventoryItemId, status: 'OWNED' }, data: { status: 'WITHDRAWING' } });
       if (item.count === 0) throw Errors.notAllowed('Подарок уже использован пользователем');
