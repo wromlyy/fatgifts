@@ -17,20 +17,18 @@ WORKDIR /repo
 # 2. Сборка
 ############################
 FROM base AS build
-# Сначала только манифесты — слой зависимостей кешируется между сборками.
-COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc tsconfig.base.json ./
-COPY packages/shared/package.json packages/shared/
-COPY apps/api/package.json apps/api/
-COPY apps/webapp/package.json apps/webapp/
-COPY apps/admin/package.json apps/admin/
-RUN pnpm install --frozen-lockfile
-
 COPY . .
-RUN pnpm build
-
-# Изолированный production-набор api (только prod-зависимости + workspace-пакеты).
-RUN pnpm --filter @fw/api deploy --prod /out \
+# Bothost использует классический Docker builder. Удаляем временные зависимости и
+# хранилище pnpm в том же слое, чтобы Docker не сохранял их в промежуточных образах.
+RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true pnpm install --frozen-lockfile \
+ && pnpm build \
+ && PRISMA_SKIP_POSTINSTALL_GENERATE=true pnpm --filter @fw/api deploy --prod /out \
+ && mkdir -p /out/public \
+ && mv apps/webapp/dist /out/public/webapp \
+ && mv apps/admin/dist /out/public/admin \
+ && rm -rf node_modules apps/*/node_modules packages/*/node_modules /pnpm/store \
  && cd /out \
+ && find node_modules/sql.js/dist/ -maxdepth 1 -type f ! -name sql-wasm.js ! -name sql-wasm.wasm -delete \
  && ./node_modules/.bin/prisma generate --schema prisma/schema.prisma
 
 ############################
@@ -55,8 +53,6 @@ ENV NODE_ENV=production \
 WORKDIR /usr/src/app
 
 COPY --from=build --chown=node:node /out ./
-COPY --from=build --chown=node:node /repo/apps/webapp/dist ./public/webapp
-COPY --from=build --chown=node:node /repo/apps/admin/dist ./public/admin
 COPY docker/entrypoint.sh /entrypoint.sh
 # Скрипты NFT: анимация розыгрышей (Lottie → MP4) и иконка приза без фона
 COPY --chown=node:node scripts/nft_render.py ./scripts/nft_render.py

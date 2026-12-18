@@ -51,10 +51,6 @@ export class GiftShopService {
     private readonly notify: NotifyService,
   ) {}
 
-  private get api(): any {
-    return this.telegram.raw as any;
-  }
-
   /** Все подарки Telegram (кеш 10 минут). */
   async telegramGifts(force = false): Promise<TgGift[]> {
     if (!this.telegram.enabled) return [];
@@ -62,7 +58,7 @@ export class GiftShopService {
       const cached = await this.kv.getJson<TgGift[]>(CATALOG_KEY);
       if (cached) return cached;
     }
-    const res = await this.api.getAvailableGifts({});
+    const res = await this.telegram.raw.getAvailableGifts();
     const gifts: TgGift[] = (res?.gifts ?? []).map((g: TgGift) => ({
       id: String(g.id),
       star_count: g.star_count,
@@ -107,7 +103,7 @@ export class GiftShopService {
   async botBalance(): Promise<number | null> {
     if (!this.telegram.enabled) return null;
     try {
-      const r = await this.api.getMyStarBalance({});
+      const r = await this.telegram.raw.getMyStarBalance();
       return typeof r?.amount === 'number' ? r.amount : null;
     } catch {
       return null;
@@ -171,7 +167,7 @@ export class GiftShopService {
               return tx.giftPurchase.create({ data: { userId: uid, giftId: gid, priceStars: price, status: 'PENDING', idempotencyKey: k } });
             }),
           sendGift: async (tg) => {
-            await this.api.sendGift({ user_id: Number(tg), gift_id: gift.id });
+            await this.telegram.raw.sendGift({ user_id: Number(tg), gift_id: gift.id });
           },
           markSent: async (id) => {
             await this.prisma.giftPurchase.update({ where: { id }, data: { status: 'SENT' } });

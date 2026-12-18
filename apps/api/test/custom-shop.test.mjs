@@ -61,3 +61,17 @@ test('manual NFT creates a request without sending a Telegram gift', async () =>
   assert.equal(calls.length, 0);
   assert.equal(user.coins, 51);
 });
+
+test('grammY receives no arguments for the gift catalog and bot balance', async () => {
+  const { Bot } = await import('grammy');
+  const bot = new Bot('123:test');
+  const calls = [];
+  bot.api.config.use((_prev, method, payload) => {
+    calls.push([method, payload]);
+    return { ok: true, result: method === 'getAvailableGifts' ? { gifts: [] } : { amount: 42 } };
+  });
+  const shop = new GiftShopService(null, null, { enabled: true, raw: bot.api.raw }, { setJson: async () => {} }, null, null);
+  assert.deepEqual(await shop.telegramGifts(true), []);
+  assert.equal(await shop.botBalance(), 42);
+  assert.deepEqual(calls, [['getAvailableGifts', {}], ['getMyStarBalance', {}]]);
+});
