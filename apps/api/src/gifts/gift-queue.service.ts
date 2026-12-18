@@ -11,6 +11,7 @@ import { sleep, startOfUtcDay } from '../common/util';
 import { GiftAccountService } from './gift-account.service';
 import { GiftSender, ManualGiftSender, UserbotGiftSender } from './gift-sender';
 import { WithdrawalService } from './withdrawal.service';
+import { NotifyService } from '../bot/notify.service';
 
 /**
  * Очередь отправки подарков. Состояние очереди — сами заявки в БД
@@ -43,6 +44,7 @@ export class GiftQueueService implements OnModuleInit, OnApplicationShutdown {
     readonly userbot: UserbotGiftSender,
     private readonly manual: ManualGiftSender,
     private readonly withdrawals: WithdrawalService,
+    private readonly notify: NotifyService,
   ) {}
 
   async onModuleInit() {
@@ -146,8 +148,9 @@ export class GiftQueueService implements OnModuleInit, OnApplicationShutdown {
 
       // Предотправочные проверки: каталог и баланс отправителя
       // NFT не из каталога: проверка каталога и баланса не нужна, передача сама проверит владение.
-      const isNft = w.prize.type === 'NFT' && Boolean(w.prize.nftSlug);
-      if (sender.mode === 'USERBOT' && !isNft) {
+      const isNft = w.prize.type === 'NFT' && Boolean(w.prize.nftSlug && w.prize.nftNumber);
+      const isVirtualDelivery = w.prize.type === 'VIRTUAL' && Boolean(w.prize.deliveryText?.trim());
+      if (sender.mode === 'USERBOT' && !isNft && !isVirtualDelivery) {
         const pre = await this.preflight(w.prize.telegramGiftId);
         if (pre) {
           if (pre.retry) return this.reschedule(w, pre.code, pre.message, pre.waitSec);
@@ -156,9 +159,13 @@ export class GiftQueueService implements OnModuleInit, OnApplicationShutdown {
       }
 
       const dispatch = await this.prisma.giftDispatch.create({
-        data: { withdrawalId: w.id, attempt: w.attempts, dispatchKey: `${w.id}:${w.attempts}`, sender: sender.mode, telegramGiftId: w.prize.telegramGiftId, status: 'SENDING', startedAt: new Date() },
+        data: { withdrawalId: w.id, attempt: w.attempts, dispatchKey: `${w.id}:${w.attempts}`, sender: isVirtualDelivery ? 'BOT_MESSAGE' : sender.mode, telegramGiftId: w.prize.telegramGiftId, status: 'SENDING', startedAt: new Date() },
       });
-      const outcome = await sender.send(w.user, w.prize, { message: cfg.giftMessage, hideName: cfg.hideSender });
+      const outcome = isVirtualDelivery
+        ? await this.notify.toUser(w.user.chatId ?? w.user.telegramId, w.prize.deliveryText!.trim()).then((r) => r.ok
+            ? ({ ok: true as const, stars: 0 })
+            : ({ ok: false as const, manual: true as const, code: `BOT_${r.code}`, message: r.description, userMessage: 'Автоматическая выдача не удалась. Заявка передана администратору.' }))
+        : await sender.send(w.user, w.prize, { message: cfg.giftMessage, hideName: cfg.hideSender });
 
       if (outcome.ok) {
         this.consecutiveErrors = 0;
@@ -176,11 +183,10 @@ export class GiftQueueService implements OnModuleInit, OnApplicationShutdown {
 
       await this.prisma.giftDispatch.update({ where: { id: dispatch.id }, data: { status: 'FAILED', errorCode: outcome.code, errorMessage: outcome.message.slice(0, 500), finishedAt: new Date() } });
       if ('manual' in outcome) {
-        if (isNft) {
-          this.logger.warn({ msg: 'nft needs manual transfer', withdrawalId: w.id, code: outcome.code, error: outcome.message.slice(0, 200) });
-          await this.audit.event('NFT_MANUAL_TRANSFER', { withdrawalId: w.id, prizeId: w.prizeId, userId: w.userId, code: outcome.code });
-          // NotifyService слушает 'alert' и пишет админам в бот.
-          this.events.emit('alert', { kind: `nft_manual_${w.id}`, text: `💎 NFT «${w.prize.name}» нужно отправить вручную игроку ${w.user.username ? '@' + w.user.username : w.user.telegramId}: ${outcome.code === 'NFT_NOT_OWNED' ? 'его нет на подарочном аккаунте' : outcome.message.slice(0, 120)}` });
+        if (isNft || isVirtualDelivery) {
+          this.logger.warn({ msg: 'prize needs manual fulfillment', withdrawalId: w.id, code: outcome.code, error: outcome.message.slice(0, 200) });
+          await this.audit.event(isNft ? 'NFT_MANUAL_TRANSFER' : 'VIRTUAL_MANUAL_DELIVERY', { withdrawalId: w.id, prizeId: w.prizeId, userId: w.userId, code: outcome.code });
+          this.events.emit('alert', { kind: `manual_fulfillment_${w.id}`, text: `${isNft ? '💎 NFT' : '📦 Товар'} «${w.prize.name}» нужно выдать вручную игроку ${w.user.username ? '@' + w.user.username : w.user.telegramId}: ${outcome.message.slice(0, 120)}` });
         }
         return this.prisma.withdrawalRequest.update({ where: { id: w.id }, data: { status: 'PENDING', requiresManual: true, attempts: { decrement: 1 }, ...(outcome.userMessage ? { errorCode: outcome.code, userMessage: outcome.userMessage } : {}) } });
       }
