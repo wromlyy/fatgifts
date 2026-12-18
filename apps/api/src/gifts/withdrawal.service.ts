@@ -164,6 +164,8 @@ export class WithdrawalService {
 
     if (suspicious) {
       this.events.emit('alert', { kind: 'suspicious_withdrawal', text: `Подозрительный вывод: ${item.prize.name}, пользователь ${user.telegramId}, риск ${assessment.score}, проверки: ${failed.map((f) => f.name).join(', ') || 'shadow'}` });
+    } else if (manual) {
+      this.events.emit('alert', { kind: `manual_withdrawal_${w.id}`, text: `Ручная выдача: «${item.prize.name}», пользователь ${user.username ? '@' + user.username : user.telegramId}. Откройте раздел «Выводы» в админке.` });
     }
     this.events.emit('withdrawal.updated', { withdrawalId: w.id, userId, status: w.status });
     return this.toDto(w);
