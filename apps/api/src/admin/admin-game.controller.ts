@@ -87,6 +87,7 @@ export class AdminGameController {
       })
       .parse(body);
     if (data.inventoryOnly && data.coinValue <= 0 && data.starCost <= 0) throw Errors.validation('Укажите цену в звёздах');
+    if (data.inventoryOnly && data.stock !== 1) throw Errors.validation('Для конкретного NFT количество должно быть ровно 1');
     if (data.inventoryOnly && (data.weightPpm > 0 || data.premiumWeightPpm > 0)) throw Errors.validation('Товар копилки не должен иметь шанс выпадения');
     const created = await this.nftPrizes.create(data.link, {
       weightPpm: data.weightPpm,
