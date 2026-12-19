@@ -6,7 +6,7 @@ import { GlassButton, GlassModal, Skeleton } from '../ui/glass';
 import { EmptyState, NftAttrs, PrizeImage, ScreenHeader, StarIcon } from '../ui/common';
 import { patchMe, useInventory, useMe, type InventoryData } from '../hooks';
 import { get, post, randomKey } from '../lib/api';
-import { haptic, openInvoice } from '../lib/tg';
+import { haptic } from '../lib/tg';
 import { plural } from '../lib/format';
 import { errorText, guarded, useApp } from '../store';
 import { ClaimNote } from './WheelScreen';
@@ -109,18 +109,6 @@ export function InventoryScreen() {
       toast(w.userMessage ?? 'Заявка создана — подарок придёт в Telegram автоматически', 'success');
     });
 
-  /** Покупка за Telegram Stars по реальной цене подарка. */
-  const buy = (p: PrizeDto) =>
-    run(p.id, async () => {
-      const r = await post<{ link: string; stars: number }>('/inventory/purchase', { prizeId: p.id });
-      const status = await openInvoice(r.link);
-      if (status === 'paid') {
-        haptic.success();
-        toast(`«${p.name}» куплен — появится в инвентаре через пару секунд`, 'success');
-        setTimeout(refresh, 2500);
-      } else if (status === 'failed') toast('Платёж не прошёл', 'error');
-    });
-
   /** Забрать за внутренние звёзды — только если баланса хватает целиком. */
   const takeForCoins = (p: PrizeDto) =>
     run(p.id, async () => {
@@ -183,20 +171,16 @@ export function InventoryScreen() {
                 : <span className="grid h-16 place-items-center text-[36px]" aria-hidden>{offer?.emoji ?? '🎁'}</span>}
               <span className="nm">{name}</span>
               {offer?.type && <span className="text-[12px] text-muted">{offer.type}</span>}
-              {prize && (
-                <GlassButton size="sm" variant="gold" className="mt-2 w-full !min-h-[44px] !gap-1 !px-2 !text-[14px]" disabled={busy === prize.id} onClick={() => buy(prize)} aria-label={`Купить «${name}» за ${prize.priceStars} Telegram Stars`}>
-                  Купить <StarIcon size={13} />{prize.priceStars}
-                </GlassButton>
-              )}
-              {!prize && offer ? (
-                <GlassButton size="sm" variant="gold" className="mt-2 w-full !min-h-[44px] !gap-1 !px-2 !text-[14px]" disabled={busy !== null || coins < price} onClick={() => buyOffer(offer)} aria-label={`Купить «${name}» за ${price} звёзд с баланса`}>
-                  Купить <StarIcon size={13} />{price}
-                </GlassButton>
-              ) : prize && price > 0 && coins >= price ? (
-                <button type="button" className="mt-1 min-h-[44px] w-full text-[12px] leading-tight text-[var(--link)]" disabled={busy !== null} onClick={() => offer ? buyOffer(offer) : takeForCoins(prize)}>
-                  или за {price} {plural(price, 'звезду', 'звезды', 'звёзд')} с баланса
-                </button>
-              ) : null}
+              <GlassButton
+                size="sm"
+                variant="gold"
+                className="mt-2 w-full !min-h-[44px] !gap-1 !px-2 !text-[14px]"
+                disabled={busy !== null || coins < price || price <= 0}
+                onClick={() => offer ? buyOffer(offer) : prize && takeForCoins(prize)}
+                aria-label={`Купить «${name}» за ${price} звёзд с баланса`}
+              >
+                Купить <StarIcon size={13} />{price}
+              </GlassButton>
             </div>
           );
         })}
