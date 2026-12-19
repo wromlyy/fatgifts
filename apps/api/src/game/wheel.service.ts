@@ -83,20 +83,22 @@ export class WheelService {
     const wheel = opts.wheel ?? 'REGULAR';
     const { prizes } = await this.load();
     const onWheel = new Set((await this.sectorsOf(wheel)).map((s) => s.prizeId));
-    return buildDropTable(
-      prizes
-        .filter((p) => onWheel.has(p.id))
-        .map((p) => ({
-          id: p.id,
-          type: p.type,
-          weightPpm: wheel === 'PREMIUM' && p.type !== 'EMPTY' ? p.premiumWeightPpm : p.weightPpm,
-          available:
-            p.enabled &&
-            (p.stock === null || p.stock > 0) &&
-            !(opts.excludeNft && p.type === 'NFT') &&
-            !(opts.excludeRegular && (p.type === 'REAL' || p.type === 'VIRTUAL')),
-        })),
-      opts.excludeRegular ? 0 : chancePpm,
-    );
+    const entries = prizes
+      .filter((p) => onWheel.has(p.id))
+      .map((p) => ({
+        id: p.id,
+        type: p.type,
+        weightPpm: wheel === 'PREMIUM' && p.type !== 'EMPTY' ? p.premiumWeightPpm : p.weightPpm,
+        available:
+          p.enabled &&
+          (p.stock === null || p.stock > 0) &&
+          !(opts.excludeNft && p.type === 'NFT') &&
+          !(opts.excludeRegular && (p.type === 'REAL' || p.type === 'VIRTUAL')),
+      }));
+    // На отдельном премиум-колесе каждый вес — абсолютный шанс на крутку.
+    const giftChance = wheel === 'PREMIUM'
+      ? entries.filter((p) => p.available && (p.type === 'REAL' || p.type === 'VIRTUAL')).reduce((sum, p) => sum + p.weightPpm, 0)
+      : chancePpm;
+    return buildDropTable(entries, opts.excludeRegular ? 0 : giftChance);
   }
 }

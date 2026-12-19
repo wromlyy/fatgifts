@@ -6,6 +6,7 @@
  * - админы из ADMIN_IDS добавляются (первый — OWNER), роли существующих не меняются.
  */
 import { PrismaClient } from '@prisma/client';
+import { applyPremiumChances } from './premium-chances';
 import { DEFAULT_CONTENT, DEFAULT_SETTINGS, SETTINGS_SECTIONS } from '@fw/shared';
 
 interface SeedPrize {
@@ -226,6 +227,8 @@ export async function runSeed(prisma: PrismaClient) {
       await prisma.wheelSector.create({ data: { wheel, prizeId: nft.id, position: last.position + 1, visualWeight: 8, label: 'NFT Фламинго' } });
     }
   }
+
+  await applyPremiumChances(prisma);
 
   // 5. Пакеты прокрутов за Stars
   if ((await prisma.starPackage.count()) === 0) {

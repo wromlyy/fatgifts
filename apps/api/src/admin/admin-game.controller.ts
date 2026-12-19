@@ -207,16 +207,19 @@ export class AdminGameController {
     return this.settings.get('wheels');
   }
 
-  /** Вес приза на премиум-колесе (пропорции подарков и фиксированный вес коллекций/звёзд). */
+  /** Абсолютные вероятности призов премиум-колеса. Остаток приходится на «Мимо». */
   @Put('wheel/premium-weights')
   @RequirePerm('wheel.edit')
   async premiumWeights(@Body() body: unknown, @CurrentAdmin() admin: AdminPrincipal) {
     const { weights } = z.object({ weights: z.record(z.string(), z.number().int().min(0).max(PPM_TOTAL)) }).parse(body);
-    const prizes = await this.prisma.prize.findMany({ where: { id: { in: Object.keys(weights) } } });
-    const fixed = prizes.filter((p) => p.type === 'COINS' || p.type === 'CAPS' || p.type === 'NFT').reduce((a, p) => a + (weights[p.id] ?? 0), 0);
-    if (fixed > PPM_TOTAL) throw Errors.validation('Сумма шансов коллекций, звёзд и NFT больше 100%');
-    if (prizes.some((p) => p.type === 'NFT' && weights[p.id] > NFT_MAX_WEIGHT)) throw Errors.validation('Шанс NFT — от 0 до 100%');
-    await this.prisma.$transaction(prizes.filter((p) => p.type !== 'EMPTY').map((p) => this.prisma.prize.update({ where: { id: p.id }, data: { premiumWeightPpm: weights[p.id] } })));
+    const prizes = await this.prisma.prize.findMany({
+      where: { enabled: true, sectors: { some: { wheel: 'PREMIUM', enabled: true } } },
+    });
+    const total = prizes.filter((p) => p.type !== 'EMPTY').reduce((sum, p) => sum + (weights[p.id] ?? p.premiumWeightPpm), 0);
+    if (total > PPM_TOTAL) throw Errors.validation('Сумма шансов премиум-колеса больше 100%');
+    await this.prisma.$transaction(prizes.filter((p) => p.type !== 'EMPTY' && weights[p.id] !== undefined).map((p) =>
+      this.prisma.prize.update({ where: { id: p.id }, data: { premiumWeightPpm: weights[p.id] } }),
+    ));
     this.wheel.invalidate();
     await this.audit.admin(admin, 'wheel.premium_weights', null, { weights });
     return { ok: true };
@@ -289,15 +292,25 @@ export class AdminGameController {
   @Post('wheel/simulate')
   @RequirePerm('wheel.edit')
   async simulate(@Body() body: unknown) {
-    const { spins, chancePpm, starsPerSpin, weights, seed } = z
-      .object({ spins: z.number().int().min(1000).max(1_000_000), chancePpm: z.number().int().min(0).max(PPM_TOTAL).optional(), starsPerSpin: z.number().min(0).max(1000).default(8.5), weights: z.record(z.string(), z.number().int().min(0)).optional(), seed: z.number().int().optional() })
+    const { spins, chancePpm, starsPerSpin, weights, seed, wheel } = z
+      .object({ wheel: z.enum(['REGULAR', 'PREMIUM']).default('REGULAR'), spins: z.number().int().min(1000).max(1_000_000), chancePpm: z.number().int().min(0).max(PPM_TOTAL).optional(), starsPerSpin: z.number().min(0).max(1000).default(8.5), weights: z.record(z.string(), z.number().int().min(0)).optional(), seed: z.number().int().optional() })
       .parse(body);
-    const prizes = await this.prisma.prize.findMany({ where: { enabled: true } });
+    const prizes = await this.prisma.prize.findMany({
+      where: { enabled: true, sectors: { some: { wheel, enabled: true } } },
+    });
     const base = (await this.settings.get('chance')).basePpm;
-    const table = buildDropTable(
-      prizes.map((p) => ({ id: p.id, type: p.type, weightPpm: p.type === 'NFT' ? p.weightPpm : (weights?.[p.id] ?? p.weightPpm), available: p.stock === null || p.stock > 0 })),
-      chancePpm ?? base,
-    );
+    const entries = prizes.map((p) => ({
+      id: p.id, type: p.type,
+      weightPpm: wheel === 'PREMIUM' ? (weights?.[p.id] ?? p.premiumWeightPpm)
+        : p.type === 'NFT' ? p.weightPpm : (weights?.[p.id] ?? p.weightPpm),
+      available: p.stock === null || p.stock > 0,
+    }));
+    const total = entries.filter((p) => p.type !== 'EMPTY').reduce((sum, p) => sum + p.weightPpm, 0);
+    if (wheel === 'PREMIUM' && total > PPM_TOTAL) throw Errors.validation('Сумма шансов премиум-колеса больше 100%');
+    const giftChance = wheel === 'PREMIUM'
+      ? entries.filter((p) => p.available && (p.type === 'REAL' || p.type === 'VIRTUAL')).reduce((sum, p) => sum + p.weightPpm, 0)
+      : chancePpm ?? base;
+    const table = buildDropTable(entries, giftChance);
     const starCost = Object.fromEntries(prizes.map((p) => [p.id, p.type === 'COINS' ? 0 : p.starCost]));
     const result = simulate(table, spins, starCost, starsPerSpin, seed ?? Date.now() % 100000);
     return {

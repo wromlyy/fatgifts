@@ -119,7 +119,7 @@ export function WheelScreen() {
             {wheel.data.wheels.regularTitle}
           </button>
           <button type="button" role="tab" aria-pressed={view === 'premium'} aria-selected={view === 'premium'} disabled={spinning} onClick={() => setView('premium')} style={view === 'premium' ? { background: 'linear-gradient(180deg,#FFE27A,#F5A300)', color: '#241600' } : undefined}>
-            ⭐ {wheel.data.wheels.premiumTitle} ×{me.paidMultiplier}
+            ⭐ {wheel.data.wheels.premiumTitle}
           </button>
         </div>
       )}
@@ -144,17 +144,17 @@ export function WheelScreen() {
         >
           <StarIcon size={20} />
           {me.paidSpins > 0
-            ? `Премиум-крутка · шанс ×${me.paidMultiplier} · ${me.paidSpins}`
+            ? `Премиум-крутка${dual ? '' : ` · шанс ×${me.paidMultiplier}`} · ${me.paidSpins}`
             : canPremium
-              ? `Премиум-крутка за ${coinPrice} звёзд · шанс ×${me.paidMultiplier}`
-              : `Купить премиум-крутки · шанс ×${me.paidMultiplier}`}
+              ? `Премиум-крутка за ${coinPrice} звёзд${dual ? '' : ` · шанс ×${me.paidMultiplier}`}`
+              : `Купить премиум-крутки${dual ? '' : ` · шанс ×${me.paidMultiplier}`}`}
         </button>
         )}
         <p className="text-center text-[13px] text-muted">
           {dual
             ? view === 'regular'
               ? 'Обычное колесо — бесплатная крутка раз в 24 часа.'
-              : `Премиум-колесо — дорогие подарки, шанс ×${me.paidMultiplier}. Крутка — за Telegram Stars${coinPrice > 0 ? ` или ${coinPrice} звёзд с баланса` : ''}.`
+              : `Премиум-колесо — дорогие подарки. Крутка — за Telegram Stars${coinPrice > 0 ? ` или ${coinPrice} звёзд с баланса` : ''}.`
             : `Обычная — бесплатно раз в 24 часа. Премиум — за Telegram Stars${coinPrice > 0 ? ` или ${coinPrice} звёзд с баланса` : ''}, шанс на подарки ×${me.paidMultiplier}.`}
         </p>
       </div>
@@ -194,7 +194,7 @@ export function WheelScreen() {
       <LoseSheet open={result?.prize.type === 'EMPTY'} onClose={() => setResult(null)} onAgain={() => { setResult(null); void spin(); }} me={me} />
       {/* canSpin: есть хоть какая-то крутка (для подсказок ниже) */}
       {!canSpin && <span className="sr-only">Круток нет — купите премиум-крутки или дождитесь бесплатной</span>}
-      <BuySheet open={buyOpen} onClose={() => setBuyOpen(false)} packages={wheel.data.packages} multiplier={me.paidMultiplier} />
+      <BuySheet open={buyOpen} onClose={() => setBuyOpen(false)} packages={wheel.data.packages} multiplier={dual ? 1 : me.paidMultiplier} />
       <GlassSheet open={rulesOpen} onClose={() => setRulesOpen(false)} title="Правила">
         <p className="whitespace-pre-line pb-2 text-[15px] leading-relaxed text-muted">{wheel.data.rules}</p>
       </GlassSheet>

@@ -39,7 +39,7 @@ export function Prizes() {
                 <span className="tabular">
                   {p.wheels?.includes('REGULAR') ? ppmToPct(p.weightPpm) : '—'}
                   <span className="muted"> / </span>
-                  {p.wheels?.includes('PREMIUM') ? (p.type === 'EMPTY' ? 'остальное' : p.type === 'REAL' || p.type === 'VIRTUAL' ? p.premiumWeightPpm : ppmToPct(p.premiumWeightPpm ?? 0)) : '—'}
+                  {p.wheels?.includes('PREMIUM') ? (p.type === 'EMPTY' ? 'остальное' : ppmToPct(p.premiumWeightPpm ?? 0)) : '—'}
                 </span>
               ),
             },
@@ -89,11 +89,7 @@ function PrizeForm({ prize, busy, onSave, onDelete }: { prize: P; busy: boolean;
         {p.type !== 'NFT' || !p.id ? (
           <>
             <PercentInput label={p.type === 'NFT' ? 'Шанс на обычном колесе, %' : 'Шанс на обычном колесе, %'} value={p.weightPpm} maxPercent={100} onChange={(v) => set('weightPpm', v)} />
-            {p.type === 'REAL' || p.type === 'VIRTUAL' ? (
-              <NumberInput label="Доля среди подарков на премиум-колесе" value={p.premiumWeightPpm ?? 0} onChange={(v) => set('premiumWeightPpm', Math.max(0, v ?? 0))} min={0} hint="Чем больше число, тем чаще этот подарок по сравнению с другими подарками" />
-            ) : (
-              <PercentInput label={p.type === 'NFT' ? 'Шанс на премиум-колесе, %' : 'Шанс на премиум-колесе, %'} value={p.premiumWeightPpm ?? 0} maxPercent={100} onChange={(v) => set('premiumWeightPpm', v)} />
-            )}
+            <PercentInput label="Шанс на премиум-колесе, %" value={p.premiumWeightPpm ?? 0} maxPercent={100} onChange={(v) => set('premiumWeightPpm', v)} />
           </>
         ) : (
           <p className="muted">Вес NFT на обоих колёсах меняется в разделе «Редкие призы».</p>
@@ -219,11 +215,15 @@ export function WheelEditor() {
 
   useEffect(() => {
     if (!data) return;
-    setSectors(data.sectors.filter((s: P) => (s.wheel ?? 'REGULAR') === wheel).map((s: P) => ({ id: s.id, prizeId: s.prizeId, visualWeight: s.visualWeight, label: s.label, enabled: s.enabled })));
     setWeights(Object.fromEntries(data.prizes.map((p: P) => [p.id, p.weightPpm])));
     setPWeights(Object.fromEntries(data.prizes.map((p: P) => [p.id, p.premiumWeightPpm ?? 0])));
     setTitles({ regularTitle: data.wheels?.regularTitle ?? 'Обычное колесо', premiumTitle: data.wheels?.premiumTitle ?? 'Премиум-колесо', premiumSpinCoins: data.wheels?.premiumSpinCoins ?? 10 });
     setSimCfg((c) => ({ ...c, chancePpm: data.chance.basePpm }));
+  }, [data]);
+
+  useEffect(() => {
+    if (!data) return;
+    setSectors(data.sectors.filter((s: P) => (s.wheel ?? 'REGULAR') === wheel).map((s: P) => ({ id: s.id, prizeId: s.prizeId, visualWeight: s.visualWeight, label: s.label, enabled: s.enabled })));
   }, [data, wheel]);
 
   const enabledPrizes = useMemo(() => (data?.prizes ?? []).filter((p: P) => p.enabled), [data]);
@@ -240,6 +240,9 @@ export function WheelEditor() {
 
   const mode: 'SINGLE' | 'DUAL' = data.wheels?.mode ?? 'SINGLE';
   const premiumOn = (data.sectors as P[]).filter((x) => x.wheel === 'PREMIUM').map((x) => x.prizeId);
+  const premiumTotal = enabledPrizes
+    .filter((p: P) => premiumOn.includes(p.id) && p.type !== 'EMPTY')
+    .reduce((sum: number, p: P) => sum + (pWeights[p.id] ?? 0), 0);
   const regularOn = (data.sectors as P[]).filter((x) => (x.wheel ?? 'REGULAR') === 'REGULAR').map((x) => x.prizeId);
   return (
     <div className="stack">
@@ -249,7 +252,7 @@ export function WheelEditor() {
             Одно колесо, две крутки<small>обычная и премиум крутят одно колесо, у премиум шанс ×{data.chance.paidMultiplier}</small>
           </button>
           <button type="button" className="opt2" aria-pressed={mode === 'DUAL'} disabled={busy} onClick={() => run(() => put('/admin/wheel/mode', { mode: 'DUAL' }), 'Два колеса', ['/admin/wheel'])}>
-            Два колеса с разными призами<small>обычное — бесплатно раз в 24 ч; премиум — за Stars, шанс ×{data.chance.paidMultiplier}</small>
+            Два колеса с разными призами<small>обычное — бесплатно раз в 24 ч; премиум — за Stars, свои шансы</small>
           </button>
         </div>
         {titles && (
@@ -313,27 +316,26 @@ export function WheelEditor() {
 
       {wheel === 'PREMIUM' && (
         <Card title="Вероятности на премиум-колесе">
-          <p className="muted" style={{ marginTop: 0 }}>Подарки: число — доля среди подарков (общий шанс получить подарок = шанс игрока ×{data.chance.paidMultiplier}). Коллекции и звёзды: шанс в процентах. «Мимо» — всё остальное.</p>
+          <p className="muted" style={{ marginTop: 0 }}>Здесь задаётся шанс каждого приза на одну премиум-крутку. Общая сумма — не больше 100%, остаток приходится на «Мимо».</p>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Приз</th><th>Тип</th><th className="r">Шанс, % / доля</th></tr></thead>
+              <thead><tr><th>Приз</th><th>Тип</th><th className="r">Шанс, %</th></tr></thead>
               <tbody>
                 {enabledPrizes.filter((p: P) => premiumOn.includes(p.id) && p.type !== 'EMPTY').map((p: P) => (
                   <tr key={p.id}>
                     <td>{p.name}</td>
-                    <td>{p.type === 'CAPS' ? 'коллекция, %' : p.type === 'COINS' ? 'звёзды, %' : p.type === 'NFT' ? 'NFT, %' : 'подарок, доля'}</td>
+                    <td>{p.type === 'CAPS' ? 'коллекция, %' : p.type === 'COINS' ? 'звёзды, %' : p.type === 'NFT' ? 'NFT, %' : 'подарок, %'}</td>
                     <td className="r" style={{ width: 160 }}>
-                      {p.type === 'REAL' || p.type === 'VIRTUAL'
-                        ? <input aria-label={`Доля ${p.name} на премиум-колесе`} type="number" min={0} value={pWeights[p.id] ?? 0} onChange={(e) => setPWeights({ ...pWeights, [p.id]: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
-                        : <input aria-label={`Шанс ${p.name} на премиум-колесе, %`} type="number" min={0} max={100} step={0.0001} inputMode="decimal" value={(pWeights[p.id] ?? 0) / 10_000} onChange={(e) => setPWeights({ ...pWeights, [p.id]: Math.round(Math.min(100, Math.max(0, Number(e.target.value) || 0)) * 10_000) })} />}
+                      <PercentInput key={`premium-${p.id}`} label="Шанс, %" value={pWeights[p.id] ?? 0} onChange={(v) => setPWeights((prev) => ({ ...prev, [p.id]: v }))} />
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <p className={premiumTotal > PPM ? 'bad' : 'muted'}>Призы — {ppmToPct(premiumTotal)}, «Мимо» — {ppmToPct(Math.max(0, PPM - premiumTotal))}</p>
           <div className="row end">
-            <Btn variant="gold" disabled={busy} onClick={() => run(() => put('/admin/wheel/premium-weights', { weights: Object.fromEntries(Object.entries(pWeights).filter(([id]) => premiumOn.includes(id))) }), 'Сохранено', ['/admin/wheel'])}>Сохранить вероятности премиум-колеса</Btn>
+            <Btn variant="gold" disabled={busy || premiumTotal > PPM} onClick={() => run(() => put('/admin/wheel/premium-weights', { weights: Object.fromEntries(Object.entries(pWeights).filter(([id]) => premiumOn.includes(id))) }), 'Сохранено', ['/admin/wheel', '/admin/prizes'])}>Сохранить вероятности премиум-колеса</Btn>
           </div>
         </Card>
       )}
@@ -380,7 +382,7 @@ export function WheelEditor() {
                   <td>{p.name}</td>
                   <td>{TYPES.find(([t]) => t === p.type)?.[1] ?? p.type}</td>
                   <td className="r" style={{ width: 160 }}>
-                    {p.type === 'NFT' ? <span className="muted">{ppmToPct(p.weightPpm ?? 0)} (раздел NFT)</span> : <input aria-label={`Шанс ${p.name}, %`} type="number" min={0} max={100} step={0.0001} inputMode="decimal" value={(weights[p.id] ?? 0) / 10_000} onChange={(e) => setWeights({ ...weights, [p.id]: Math.round(Math.min(100, Math.max(0, Number(e.target.value) || 0)) * 10_000) })} />}
+                    {p.type === 'NFT' ? <span className="muted">{ppmToPct(p.weightPpm ?? 0)} (раздел NFT)</span> : <PercentInput key={`regular-${p.id}`} label="Шанс, %" value={weights[p.id] ?? 0} onChange={(v) => setWeights((prev) => ({ ...prev, [p.id]: v }))} />}
                   </td>
                   <td className="r muted">{chanceOdds(weights[p.id] ?? 0)}</td>
                 </tr>
@@ -397,11 +399,11 @@ export function WheelEditor() {
       <Card title="Симулятор RTP">
         <div className="grid-2">
           <NumberInput label="Прокрутов" value={simCfg.spins} onChange={(v) => setSimCfg({ ...simCfg, spins: v ?? 100_000 })} min={1000} step={1000} />
-          <PercentInput label="Шанс игрока на подарок, %" value={simCfg.chancePpm} onChange={(v) => setSimCfg({ ...simCfg, chancePpm: v })} />
+          {wheel === 'REGULAR' && <PercentInput label="Шанс игрока на подарок, %" value={simCfg.chancePpm} onChange={(v) => setSimCfg({ ...simCfg, chancePpm: v })} />}
           <NumberInput label="Выручка за прокрут, Stars" value={simCfg.starsPerSpin} onChange={(v) => setSimCfg({ ...simCfg, starsPerSpin: v ?? 0 })} step={0.1} />
         </div>
         <div className="row">
-          <Btn variant="gold" disabled={busy} onClick={async () => setSim(await run(() => post('/admin/wheel/simulate', { ...simCfg, weights })))}>Запустить</Btn>
+          <Btn variant="gold" disabled={busy} onClick={async () => setSim(await run(() => post('/admin/wheel/simulate', { ...simCfg, wheel, weights: wheel === 'PREMIUM' ? pWeights : weights })))}>Запустить</Btn>
         </div>
         {sim && (
           <>

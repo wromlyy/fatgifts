@@ -63,18 +63,17 @@ export function PercentInput({ label, value, onChange, hint, maxPercent = 100 }:
       {(id) => (
         <input
           id={id}
-          type="number"
+          type="text"
           inputMode="decimal"
-          min={0}
-          max={maxPercent}
-          step={0.0001}
           value={text}
           onChange={(e) => {
-            setText(e.target.value);
-            const n = Number(e.target.value.replace(',', '.'));
-            if (e.target.value === '' || !Number.isFinite(n)) return onChange(0);
-            onChange(Math.round(Math.min(maxPercent, Math.max(0, n)) * 10_000));
+            const next = e.target.value;
+            if (!/^\d*(?:[.,]\d{0,4})?$/.test(next)) return;
+            setText(next);
+            const n = Number(next.replace(',', '.'));
+            if (Number.isFinite(n)) onChange(Math.round(Math.min(maxPercent, Math.max(0, n)) * 10_000));
           }}
+          onBlur={() => setText(String(ppm / 10_000).replace('.', ','))}
         />
       )}
     </Field>
