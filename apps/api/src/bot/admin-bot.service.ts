@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Bot, Context } from 'grammy';
 import type { Broadcast } from '@prisma/client';
-import { DEFAULT_CONTENT, can, entitiesToTgHtml, escapeTg, parseNftLink, parseTgHtml, sanitizeTgHtml, tgEmojiIds, tgPlainText, type Permission, type TgEntity } from '@fw/shared';
+import { DEFAULT_CONTENT, can, entitiesToTgHtml, escapeTg, parseNftLink, parseTgHtml, sanitizeTgHtml, splitTgHtml, tgTextLength, tgEmojiIds, tgPlainText, type Permission, type TgEntity } from '@fw/shared';
 import { NftRenderService } from '../gifts/nft-render.service';
 import { EmojiService } from '../system/emoji.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -104,6 +104,10 @@ export class AdminBotService {
 
   /** Отправить/отредактировать с запасным вариантом без премиум-эмодзи. */
   private async show(ctx: Context, html: string, kb?: Kb, edit = false) {
+    if (tgTextLength(html) > 4096 && ctx.chat) {
+      await this.messaging.send(ctx.chat.id, { html, replyMarkup: kb });
+      return;
+    }
     const opts = { parse_mode: 'HTML' as const, reply_markup: kb as never, link_preview_options: { is_disabled: true } };
     const run = (h: string) => (edit && ctx.callbackQuery?.message ? ctx.editMessageText(h, opts) : ctx.reply(h, opts));
     try {
@@ -300,7 +304,7 @@ export class AdminBotService {
         case 'gwn':
           await this.kv.setJson(GW_DRAFT_KEY(from.id), emptyDraft(), GW_DRAFT_TTL_SEC);
           await this.setState(from.id, { step: 'gw_title' });
-          await this.show(ctx, '🎁 <b>Новый розыгрыш · шаг 1 из 5</b>\n\nПришлите <b>название</b> — от 2 до 80 символов. Можно с премиум-эмодзи и жирным шрифтом.\n\nЧерновик хранится сутки. /cancel — отмена', { inline_keyboard: [this.back('ab:gw', '❌ Отмена')] }, true);
+          await this.show(ctx, '🎁 <b>Новый розыгрыш · шаг 1 из 5</b>\n\nПришлите <b>название</b> — можно с премиум-эмодзи и жирным шрифтом.\n\nЧерновик хранится сутки. /cancel — отмена', { inline_keyboard: [this.back('ab:gw', '❌ Отмена')] }, true);
           break;
         case 'gwsk':
           await this.gwNftMenu(ctx, from.id, true);
@@ -840,7 +844,7 @@ export class AdminBotService {
         if (!m?.text) return void (await ctx.reply('Название — текстом.'));
         const html = entitiesToTgHtml(m.text, m.entities).replace(/\n+/g, ' ').trim();
         const len = plain(html).trim().length;
-        if (len < 2 || len > 80) return void (await ctx.reply(`Название: от 2 до 80 символов (сейчас ${len}).`));
+        if (len < 2) return void (await ctx.reply('Введите название розыгрыша.'));
         const d = await this.gwGet(uid);
         d.title = html;
         await this.gwSet(uid, d);
@@ -907,7 +911,7 @@ export class AdminBotService {
           if (n < 1 || n > 1_000_000) return void (await ctx.reply('Звёзд: от 1 до 1 000 000.'));
           Object.assign(d, { prizeId: null, coins: n, customName: null, prizeLabel: `${n} звёзд` });
         } else {
-          Object.assign(d, { prizeId: null, coins: 0, customName: text.slice(0, 80), prizeLabel: text.slice(0, 80) });
+          Object.assign(d, { prizeId: null, coins: 0, customName: text, prizeLabel: text });
         }
         await this.gwSet(uid, d);
         return void (await this.gwWinnersMenu(ctx, uid, false));
@@ -1106,24 +1110,27 @@ export class AdminBotService {
   private mediaResult(id: string, title: string, description: string, html: string, mediaUrl: string | null, mediaType: string | null, reply_markup: unknown, thumb?: string, nft?: { fileId: string | null; shortCaption: string }): Record<string, unknown> {
     // NFT: полная анимация MP4 по file_id как InlineQueryResultCachedMpeg4Gif — в канале автоплей GIF с премиум-эмодзи.
     if (nft?.fileId) {
-      const cap = html.length <= 1024 ? html : nft.shortCaption.slice(0, 1024);
+      const cap = tgTextLength(html) <= 1024 ? html : splitTgHtml(nft.shortCaption, 1024)[0]!;
       return { type: 'mpeg4_gif', id, mpeg4_file_id: nft.fileId, title, caption: cap, parse_mode: 'HTML', reply_markup };
     }
     const abs = mediaUrl && !/^[A-Za-z0-9_-]{20,}$/.test(mediaUrl) ? this.messaging.mediaUrl(mediaUrl) : null;
     const fileId = mediaUrl && /^[A-Za-z0-9_-]{20,}$/.test(mediaUrl) ? mediaUrl : null;
-    const fits = html.length <= 1024;
+    const fits = tgTextLength(html) <= 1024;
     const caption = { caption: html, parse_mode: 'HTML', reply_markup, title, description };
     if (fits && fileId && mediaType === 'PHOTO') return { type: 'photo', id, photo_file_id: fileId, ...caption };
     if (fits && fileId && mediaType === 'ANIMATION') return { type: 'gif', id, gif_file_id: fileId, ...caption };
     if (fits && fileId && mediaType === 'VIDEO') return { type: 'video', id, video_file_id: fileId, ...caption };
     if (fits && abs?.startsWith('https://') && mediaType === 'PHOTO') return { type: 'photo', id, photo_url: abs, thumbnail_url: abs, ...caption };
     if (fits && abs?.startsWith('https://') && mediaType === 'ANIMATION') return { type: 'gif', id, gif_url: abs, thumbnail_url: abs, ...caption };
+    const articleHtml = tgTextLength(html) > 4096
+      ? `${splitTgHtml(html, 3900)[0]}\n\nПолный текст розыгрыша — по кнопке ниже.`
+      : html;
     return {
       type: 'article',
       id,
       title,
       description,
-      input_message_content: { message_text: html, parse_mode: 'HTML', link_preview_options: { is_disabled: true } },
+      input_message_content: { message_text: articleHtml, parse_mode: 'HTML', link_preview_options: { is_disabled: true } },
       reply_markup,
       ...(thumb?.startsWith('https://') ? { thumbnail_url: thumb } : {}),
     };

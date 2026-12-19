@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InputFile } from 'grammy';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { sanitizeTgHtml } from '@fw/shared';
+import { sanitizeTgHtml, splitTgHtml, tgTextLength } from '@fw/shared';
 import { TelegramService } from '../telegram/telegram.service';
 import { SettingsService } from '../settings/settings.service';
 
@@ -91,18 +91,31 @@ export class MessagingService {
     const full = sanitizeTgHtml(opts.html);
     const clean = (html: string, customEmoji: boolean) => (customEmoji ? sanitizeTgHtml(html) : sanitizeTgHtml(html, { customEmoji: false }));
     // Медиа уже ушло (длинный пост: анимация отправлена, упал текст) — повтор без эмодзи шлёт только текст, без дубля медиа.
+    let sentText = 0;
+    let lastTextId = 0;
     let sentMedia: { messageId: number; fileId: string | null } | null = null;
     const attempt = async (customEmoji: boolean): Promise<{ messageId: number; fileId: string | null }> => {
       const html = clean(opts.html, customEmoji);
       const markup = customEmoji ? opts.replyMarkup : stripButtonIcons(opts.replyMarkup);
       const common = { chat_id: chatId, parse_mode: 'HTML' as const, disable_notification: opts.silent };
-      const text = async () => (await this.telegram.raw.sendMessage({ ...common, reply_markup: markup as never, text: html || '\u200b', link_preview_options: { is_disabled: true } })).message_id;
+      const text = async () => {
+        const parts = splitTgHtml(html);
+        while (sentText < parts.length) {
+          const message = await this.telegram.raw.sendMessage({
+            ...common, reply_markup: (sentText === parts.length - 1 ? markup : undefined) as never,
+            text: parts[sentText] || '\u200b', link_preview_options: { is_disabled: true },
+          });
+          lastTextId = message.message_id;
+          sentText++;
+        }
+        return lastTextId;
+      };
       if (!opts.mediaUrl || !opts.mediaType) return { messageId: await text(), fileId: null };
-      const fits = html.length <= CAPTION_LIMIT;
+      const fits = tgTextLength(html) <= CAPTION_LIMIT;
       const sendMedia = async () => {
         const short = fits ? html : opts.shortCaption ? clean(opts.shortCaption, customEmoji) : '';
         const media = this.mediaInput(opts.mediaUrl!) as never;
-        const base = { ...common, caption: short && short.length <= CAPTION_LIMIT ? short : undefined, reply_markup: (fits ? markup : undefined) as never };
+        const base = { ...common, caption: short && tgTextLength(short) <= CAPTION_LIMIT ? short : undefined, reply_markup: (fits ? markup : undefined) as never };
         const m =
           opts.mediaType === 'PHOTO'
             ? await this.telegram.raw.sendPhoto({ ...base, photo: media })

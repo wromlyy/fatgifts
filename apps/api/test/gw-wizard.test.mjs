@@ -53,3 +53,18 @@ test('callback_data: лимит 64 байта', () => {
   assert.ok(fitsCallback('ab:gwp:' + 'c'.repeat(25)));
   assert.ok(!fitsCallback('ab:' + 'я'.repeat(40)));
 });
+
+test('giveaway schema accepts long title, description and custom prize name', async () => {
+  const { GiveawayInputSchema } = require('../dist/giveaways/giveaways.service.js');
+  const data = draftToInput({
+    ...emptyDraft(),
+    title: 'Название'.repeat(700),
+    html: 'Описание'.repeat(1500),
+    customName: 'Название приза'.repeat(100),
+    endsAt: new Date(Date.now() + 3600000).toISOString(),
+  });
+  const parsed = GiveawayInputSchema.parse(data);
+  assert.equal(parsed.title, data.title);
+  assert.equal(parsed.description, data.description);
+  assert.equal(parsed.prizes[0].customName, data.prizes[0].customName);
+});

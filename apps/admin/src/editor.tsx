@@ -73,7 +73,7 @@ interface RichEditorProps {
   value: string;
   onChange(html: string): void;
   /** Лимит Telegram: 4096 для текста, 1024 для подписи к фото/видео. */
-  limit?: number;
+  limit?: number | null;
   placeholder?: string;
   minHeight?: number;
   disabled?: boolean;
@@ -283,7 +283,7 @@ export function RichEditor({ label, value, onChange, limit = 4096, placeholder =
           />
         )}
         <div className="ed-foot">
-          <span className={len > limit ? 'bad' : 'muted'}>{len} / {limit}</span>
+          <span className={limit !== null && len > limit ? 'bad' : 'muted'}>{limit === null ? len : `${len} / ${limit}`}</span>
           {!singleLine && <span className="muted">Ctrl+B/I/U — оформление · Ctrl+K — ссылка · выделите текст и нажмите кнопку</span>}
         </div>
       </div>

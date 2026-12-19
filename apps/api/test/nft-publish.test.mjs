@@ -54,3 +54,21 @@ test('Поля розыгрыша: mp4 → GIF, без mp4 → IMAGE с карт
   assert.equal(fb.mediaType, 'IMAGE');
   assert.equal(fb.mediaUrl, base.posterUrl);
 });
+
+test('long announcement sends all text in multiple messages and keeps buttons on the last', async () => {
+  const { tgTextLength, tgHtmlToEntities } = require('@fw/shared');
+  const { calls, telegram } = mockTelegram();
+  const service = new MessagingService(telegram, {});
+  const html = '<b>' + 'Т'.repeat(10000) + '</b>';
+  const result = await service.send(1, {
+    html, mediaUrl: 'ANIM_FILE_ID_1234567890', mediaType: 'ANIMATION',
+    replyMarkup: { inline_keyboard: [[{ text: 'Участвовать', url: 'https://t.me/bot?startapp=gw_test' }]] },
+  });
+  assert.equal(result.ok, true);
+  const messages = calls.filter((c) => c.m === 'sendMessage');
+  assert.equal(messages.length, 3);
+  assert.ok(messages.every((c) => tgTextLength(c.p.text) <= 4096));
+  assert.equal(messages.map((c) => tgHtmlToEntities(c.p.text).text).join(''), 'Т'.repeat(10000));
+  assert.equal(messages[0].p.reply_markup, undefined);
+  assert.ok(messages.at(-1).p.reply_markup);
+});

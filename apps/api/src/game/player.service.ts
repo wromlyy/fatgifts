@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { CollectiblesService } from './collectibles.service';
 import type { User } from '@prisma/client';
-import { computeChance, ChanceBreakdown, MeDto } from '@fw/shared';
+import { parseGiveawayStartParam, computeChance, ChanceBreakdown, MeDto } from '@fw/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { TelegramService } from '../telegram/telegram.service';
@@ -63,9 +63,10 @@ export class PlayerService {
     }
 
     let referrerId: string | null = null;
-    const m = opts.startParam?.match(/^ref_([A-Za-z0-9_-]{4,32})$/);
-    if (m) {
-      const referrer = await this.prisma.user.findUnique({ where: { refCode: m[1] } });
+    const start = opts.startParam ?? '';
+    const refCode = /^ref_([A-Za-z0-9_-]{4,32})$/.exec(start)?.[1] ?? parseGiveawayStartParam(start)?.refCode;
+    if (refCode) {
+      const referrer = await this.prisma.user.findUnique({ where: { refCode } });
       if (referrer && referrer.telegramId !== telegramId) referrerId = referrer.id;
     }
 

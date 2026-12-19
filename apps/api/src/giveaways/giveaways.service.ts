@@ -3,6 +3,7 @@ import type { Giveaway, GiveawayEntry, GiveawayPrize, Prisma, Prize, User } from
 import { z } from 'zod';
 import {
   EMPTY_CONDITIONS,
+  giveawayStartParam,
   GiveawayCheckDto,
   GiveawayConditions,
   GiveawayDetailDto,
@@ -42,8 +43,8 @@ export const ConditionsSchema = z.object({
     .array(
       z.object({
         chatId: z.string().trim().regex(/^(@[A-Za-z0-9_]{4,64}|-100\d{5,20})$/, 'Канал: @username или -100… id'),
-        title: z.string().trim().min(1).max(80),
-        link: z.string().trim().url().max(300).nullable().default(null),
+        title: z.string().trim().min(1),
+        link: z.string().trim().url().nullable().default(null),
       }),
     )
     .max(10)
@@ -61,29 +62,28 @@ export const PrizeRowSchema = z
     prizeId: z.string().min(1).max(64).nullable().default(null),
     coins: z.number().int().min(0).max(1_000_000).default(0),
     // Любой приз «по названию»: iPhone, NFT-гифт, Telegram Premium… — выдаёт администратор.
-    customName: z.string().trim().max(80).nullable().default(null),
+    customName: z.string().trim().nullable().default(null),
     customEmojiId: z.string().regex(/^\d{5,25}$/).nullable().default(null),
   })
   .transform((r) => ({ ...r, customName: r.customName || null }))
   .refine((r) => r.prizeId || r.coins > 0 || r.customName, 'Укажите приз: подарок из каталога, звёзды или просто напишите название');
 
 export const GiveawayInputSchema = z.object({
-  // Заголовок — тоже Telegram HTML: премиум-эмодзи и оформление. Лимит — по видимому тексту.
+  // Заголовок — Telegram HTML с премиум-эмодзи и оформлением.
   title: z
     .string()
     .trim()
-    .max(4000)
     .transform((v) => sanitizeTgHtml(v).replace(/\n+/g, ' '))
-    .refine((v) => tgPlain(v).trim().length >= 2 && tgPlain(v).length <= 80, 'Заголовок: от 2 до 80 символов'),
-  description: z.string().max(4000).default(''),
-  mediaUrl: z.string().trim().max(500).nullable().default(null),
+    .refine((v) => tgPlain(v).trim().length >= 2, 'Введите заголовок розыгрыша'),
+  description: z.string().default(''),
+  mediaUrl: z.string().trim().nullable().default(null),
   mediaType: z.enum(['IMAGE', 'GIF', 'VIDEO']).nullable().default(null),
   // NFT по ссылке: анимация MP4 уже лежит в mediaUrl (mediaType GIF), здесь — данные для карточки и Mini App
   nftSlug: z.string().trim().regex(/^[A-Za-z0-9]{1,64}$/).nullable().default(null),
   nftNumber: z.number().int().min(1).max(999_999_999).nullable().default(null),
-  nftAttrsJson: z.string().max(4000).nullable().default(null),
-  nftLottieUrl: z.string().trim().max(500).regex(/^\/uploads\//).nullable().default(null),
-  nftPosterUrl: z.string().trim().max(500).regex(/^\/uploads\//).nullable().default(null),
+  nftAttrsJson: z.string().nullable().default(null),
+  nftLottieUrl: z.string().trim().regex(/^\/uploads\//).nullable().default(null),
+  nftPosterUrl: z.string().trim().regex(/^\/uploads\//).nullable().default(null),
   startsAt: z.string().datetime().nullable().default(null),
   endsAt: z.string().datetime().nullable().default(null),
   finishMode: z.enum(['DATE', 'PARTICIPANTS', 'MANUAL']).default('DATE'),
@@ -215,6 +215,7 @@ export class GiveawaysService implements OnModuleInit {
     const checks = entry || g.status !== 'ACTIVE' ? [] : await this.checks(user, g, force);
     return {
       ...this.dto(g, entry),
+      shareLink: await this.messaging.appLink(giveawayStartParam(g.id, user.refCode)),
       checks,
       ready: checks.filter((c) => c.key !== 'fee').every((c) => c.done),
       winners: g.status === 'FINISHED' ? await this.winners(g.id, user.id) : [],

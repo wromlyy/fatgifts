@@ -311,6 +311,7 @@ export interface GiveawayWinnerDto {
 }
 
 export interface GiveawayDetailDto extends GiveawayDto {
+  shareLink?: string;
   checks: GiveawayCheckDto[];
   /** Все условия, кроме взноса, выполнены. */
   ready: boolean;

@@ -10,7 +10,7 @@ import { haptic, openInvoice, openTgLink, tg } from '../lib/tg';
 import { plural } from '../lib/format';
 import { errorText, guarded, useApp } from '../store';
 import { renderRich, TgEmoji } from '../ui/rich';
-import { parseTgHtml, tgPlainText, type MeDto } from '@fw/shared';
+import { giveawayShareLink, parseTgHtml, tgPlainText, type MeDto } from '@fw/shared';
 
 type Filter = 'active' | 'mine' | 'done';
 
@@ -289,7 +289,7 @@ function GiveawayDetail({ id }: { id: string }) {
   }
 
   const fee = g.conditions.fee;
-  const share = () => openTgLink(`https://t.me/share/url?url=${encodeURIComponent(me?.refLink ?? '')}&text=${encodeURIComponent(plainTitle(g.title))}`);
+  const share = () => openTgLink(`https://t.me/share/url?url=${encodeURIComponent(g.shareLink ?? giveawayShareLink(me?.refLink ?? window.location.href, g.id))}&text=${encodeURIComponent(plainTitle(g.title))}`);
   const done = g.checks.filter((c) => c.done).length;
   const open_ = g.status === 'ACTIVE';
 

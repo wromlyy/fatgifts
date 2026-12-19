@@ -339,8 +339,8 @@ function Editor({ draft, catalog, onClose, onSaved }: { draft: Draft; catalog: P
             <div className="types"><span>JPG</span><span>PNG</span><span>WebP</span><span>GIF</span><span>MP4</span><span>WebM</span></div>
             <NftLinkField d={d} setD={setD} />
             <div style={{ marginTop: 12 }}>
-              <RichEditor label="Заголовок" value={d.title} onChange={(v) => set('title', v)} limit={80} minHeight={40} singleLine placeholder="🎁 Неделя роз: 10 роз и букет" />
-              <RichEditor label="Описание" value={d.description} onChange={(v) => set('description', v)} limit={3000} placeholder="Разыгрываем подарки Telegram! Подробности…" />
+              <RichEditor label="Заголовок" value={d.title} onChange={(v) => set('title', v)} limit={null} minHeight={40} singleLine placeholder="🎁 Неделя роз: 10 роз и букет" />
+              <RichEditor label="Описание" value={d.description} onChange={(v) => set('description', v)} limit={null} placeholder="Разыгрываем подарки Telegram! Подробности…" />
             </div>
           </section>
 

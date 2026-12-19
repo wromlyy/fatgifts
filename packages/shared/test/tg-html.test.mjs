@@ -69,3 +69,14 @@ test('премиум-эмодзи: entities → Telegram HTML → entities бе�
   assert.deepEqual(back.entities, entities);
   assert.equal(entitiesToTgHtml(back.text, back.entities), html, 'второй круг даёт тот же HTML');
 });
+
+test('long Telegram HTML splits with complete emoji, balanced tags, and preserved text', async () => {
+  const { splitTgHtml, tgHtmlToEntities } = await import('../dist/esm/index.js');
+  const html = '<b>' + 'а'.repeat(4095) + '<tg-emoji emoji-id="5400365459923049246">🎁</tg-emoji> конец &amp; ' + 'б'.repeat(4500) + '</b>';
+  const parts = splitTgHtml(html);
+  assert.equal(parts.length, 3);
+  assert.ok(parts.every((part) => tgTextLength(part) <= 4096));
+  assert.ok(parts.every((part) => part.startsWith('<b>') && part.endsWith('</b>')));
+  assert.equal(parts.map((part) => tgHtmlToEntities(part).text).join(''), tgHtmlToEntities(html).text);
+  assert.deepEqual(parts.flatMap(tgEmojiIds), ['5400365459923049246']);
+});

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ChannelGateDto } from '@fw/shared';
+import { parseGiveawayStartParam, type ChannelGateDto } from '@fw/shared';
 import { ApiError } from './lib/api';
 import { tg } from './lib/tg';
 
@@ -40,8 +40,8 @@ const TABS: Tab[] = ['wheel', 'giveaways', 'tasks', 'friends', 'inventory', 'pro
 const initial = (() => {
   try {
     const q = new URLSearchParams(window.location.search);
-    const start = tg?.initDataUnsafe?.start_param ?? '';
-    const gw = q.get('gw') ?? (/^gw_([A-Za-z0-9]{8,40})$/.exec(start)?.[1] ?? null);
+    const start = tg?.initDataUnsafe?.start_param || q.get('tgWebAppStartParam') || '';
+    const gw = q.get('gw') ?? (parseGiveawayStartParam(start)?.id ?? null);
     const t = q.get('tab') as Tab | null;
     const startTab = /^tab_([a-z]+)$/.exec(start)?.[1] as Tab | undefined;
     const tab = t && TABS.includes(t) ? t : startTab && TABS.includes(startTab) ? startTab : 'wheel';

@@ -209,7 +209,7 @@ export interface TgEntity {
  * Сообщение Telegram (текст + entities) → Telegram HTML. Нужен, когда админ присылает боту
  * готовый пост со своим оформлением и премиум-эмодзи. Смещения — в UTF-16, как и строки JS.
  */
-export function entitiesToTgHtml(text: string, entities: TgEntity[] = []): string {
+export function entitiesToTgHtml(text: string, entities: TgEntity[] = [], preserveWhitespace = false): string {
   const WRAP: Record<string, [string, string]> = {
     bold: ['<b>', '</b>'], italic: ['<i>', '</i>'], underline: ['<u>', '</u>'], strikethrough: ['<s>', '</s>'],
     spoiler: ['<tg-spoiler>', '</tg-spoiler>'], code: ['<code>', '</code>'], pre: ['<pre>', '</pre>'],
@@ -244,5 +244,30 @@ export function entitiesToTgHtml(text: string, entities: TgEntity[] = []): strin
     }
     return out + escapeTg(text.slice(pos, to));
   };
-  return sanitizeTgHtml(render(0, text.length, list));
+  const html = render(0, text.length, list);
+  return preserveWhitespace ? toTgHtml(parseTgHtml(html)) : sanitizeTgHtml(html);
+}
+
+
+/** Разбивает длинный текст на сообщения, сохраняя оформление и целые премиум-эмодзи. */
+export function splitTgHtml(html: string, limit = 4096): string[] {
+  if (!Number.isInteger(limit) || limit < 2) throw new Error('Message limit must be at least 2');
+  const { text, entities } = tgHtmlToEntities(html);
+  const parts: string[] = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(text.length, start + limit);
+    const emoji = entities.find((e) => e.type === 'custom_emoji' && e.offset < end && e.offset + e.length > end);
+    if (emoji && emoji.offset > start) end = emoji.offset;
+    // UTF-16: граница сообщения должна проходить между символами.
+    if (end < text.length && /[\uDC00-\uDFFF]/.test(text[end]!)) end--;
+    const clipped = entities.flatMap((entity) => {
+      const from = Math.max(start, entity.offset);
+      const to = Math.min(end, entity.offset + entity.length);
+      return from < to ? [{ ...entity, offset: from - start, length: to - from }] : [];
+    });
+    parts.push(entitiesToTgHtml(text.slice(start, end), clipped, true));
+    start = end;
+  }
+  return parts.length ? parts : [''];
 }

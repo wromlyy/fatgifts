@@ -13,3 +13,5 @@ export const APP_NAME = 'Колесо Фортуны';
 
 /** Курс отображения: 1 Telegram Star = XTR, целые единицы. */
 export const STARS_CURRENCY = 'XTR' as const;
+
+export * from './giveaway-link.js';
