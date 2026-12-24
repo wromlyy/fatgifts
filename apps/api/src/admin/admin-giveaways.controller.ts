@@ -6,9 +6,10 @@ import { z } from 'zod';
 import { ConditionsSchema, GiveawayInputSchema, GiveawaysService } from '../giveaways/giveaways.service';
 import { NftRenderService } from '../gifts/nft-render.service';
 import { Errors } from '../common/errors';
+import { parseTgHtml, tgPlainText } from '@fw/shared';
 
 
-/** Розыгрыши в админке: конструктор, публикация с рассылкой, итоги, выдача, отмена. */
+/** Розыгрыши в админке: конструктор, публикация, итоги, выдача, отмена. */
 @Controller('admin/giveaways')
 @UseGuards(AdminGuard)
 @RequirePerm('giveaways.manage')
@@ -55,7 +56,7 @@ export class AdminGiveawaysController {
   @Post()
   async create(@Body() body: unknown, @CurrentAdmin() admin: AdminPrincipal) {
     const g = await this.giveaways.create(GiveawayInputSchema.parse(body), admin.telegramId);
-    await this.audit.admin(admin, 'giveaways.create', g.id, { title: tgPlain(g.title) });
+    await this.audit.admin(admin, 'giveaways.create', g.id, { title: tgPlainText(parseTgHtml(g.title)) });
     return g;
   }
 
