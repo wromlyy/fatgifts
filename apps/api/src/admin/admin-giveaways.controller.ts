@@ -1,10 +1,8 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
-import type { Giveaway } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminGuard, AdminPrincipal, Critical, CurrentAdmin, RequirePerm } from './admin-auth';
 import { AuditService } from '../common/audit.service';
 import { z } from 'zod';
-import { tgPlain } from '../giveaways/giveaways.service';
 import { ConditionsSchema, GiveawayInputSchema, GiveawaysService } from '../giveaways/giveaways.service';
 import { NftRenderService } from '../gifts/nft-render.service';
 import { Errors } from '../common/errors';
