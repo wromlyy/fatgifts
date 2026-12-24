@@ -631,12 +631,9 @@ export class AdminBotService {
     await this.giveawayCard(ctx, g.id);
   }
 
-  /** Публикация с тем же уведомлением игроков, что и в админке. */
+  /** Публикация розыгрыша без массовых ЛС-уведомлений игрокам. */
   private gwPublish(id: string, a: AdminPrincipal) {
-    return this.giveaways.publish(id, a.telegramId, async (g) => {
-      const full = await this.giveaways.load(g.id);
-      return this.broadcasts.announceGiveaway(g, await this.giveaways.announceHtml(full), plain(g.title), a.telegramId);
-    });
+    return this.giveaways.publish(id, a.telegramId);
   }
 
   /** Текущий розыгрыш → GiveawayInput, чтобы изменить одно поле и сохранить через GiveawaysService.update. */
