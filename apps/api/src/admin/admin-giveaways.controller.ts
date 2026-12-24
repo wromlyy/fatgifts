@@ -3,8 +3,6 @@ import type { Giveaway } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminGuard, AdminPrincipal, Critical, CurrentAdmin, RequirePerm } from './admin-auth';
 import { AuditService } from '../common/audit.service';
-import { BroadcastService } from '../bot/broadcast.service';
-import { TelegramService } from '../telegram/telegram.service';
 import { z } from 'zod';
 import { tgPlain } from '../giveaways/giveaways.service';
 import { ConditionsSchema, GiveawayInputSchema, GiveawaysService } from '../giveaways/giveaways.service';
@@ -19,8 +17,6 @@ import { Errors } from '../common/errors';
 export class AdminGiveawaysController {
   constructor(
     private readonly giveaways: GiveawaysService,
-    private readonly broadcasts: BroadcastService,
-    private readonly telegram: TelegramService,
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly nftRender: NftRenderService,
@@ -74,7 +70,7 @@ export class AdminGiveawaysController {
 
   @Post(':id/publish')
   async publish(@Param('id') id: string, @CurrentAdmin() admin: AdminPrincipal) {
-    const r = await this.giveaways.publish(id, admin.telegramId, (g) => this.notify(g, admin));
+    const r = await this.giveaways.publish(id, admin.telegramId);
     await this.audit.admin(admin, 'giveaways.publish', id, { notified: r.notified });
     return r;
   }
@@ -117,11 +113,4 @@ export class AdminGiveawaysController {
     return r;
   }
 
-  /** Анонс в личку: рассылка всем, кто запускал бота, тем же текстом, что и пост в канал, с кнопкой «Участвовать». */
-  private async notify(g: Giveaway, admin: AdminPrincipal): Promise<number | null> {
-    if (!this.telegram.enabled) return null;
-    const full = await this.giveaways.load(g.id);
-    const html = await this.giveaways.announceHtml(full);
-    return this.broadcasts.announceGiveaway(g, html, tgPlain(g.title), admin.telegramId);
-  }
 }
