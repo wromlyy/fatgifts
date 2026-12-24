@@ -117,8 +117,18 @@ export class EmojiService {
     if (!EMOJI_ID.test(id)) return false;
     if (!this.known || Date.now() - this.known.at > 60_000) {
       const [cfg, decor, caps, branding] = await Promise.all([this.settings.get('emoji'), this.settings.get('decor'), this.settings.get('caps'), this.settings.get('branding')]);
-      const cols = await this.prisma.collectible.findMany({ select: { emojiId: true } });
-      const ids = new Set<string>([...cfg.library, ...(decor.emojiIds ?? []), caps.emojiId, branding.loseEmojiId, ...cols.map((c) => c.emojiId ?? '')].filter(Boolean));
+      const [cols, giveawayPrizes] = await Promise.all([
+        this.prisma.collectible.findMany({ select: { emojiId: true } }),
+        this.prisma.giveawayPrize.findMany({ where: { customEmojiId: { not: null } }, select: { customEmojiId: true }, distinct: ['customEmojiId'] }),
+      ]);
+      const ids = new Set<string>([
+        ...cfg.library,
+        ...(decor.emojiIds ?? []),
+        caps.emojiId,
+        branding.loseEmojiId,
+        ...cols.map((c) => c.emojiId ?? ''),
+        ...giveawayPrizes.map((p) => p.customEmojiId ?? ''),
+      ].filter(Boolean));
       for (const name of cfg.packs) for (const it of (await this.pack(name))?.items ?? []) ids.add(it.id);
       this.known = { at: Date.now(), ids };
     }

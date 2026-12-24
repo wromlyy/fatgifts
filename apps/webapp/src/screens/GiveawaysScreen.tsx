@@ -139,8 +139,19 @@ function FeaturedCard({ g, onOpen }: { g: GiveawayDto; onOpen(): void }) {
 }
 
 function PrizeLine({ prizes, winners }: { prizes: GiveawayPrizeDto[]; winners: number }) {
-  const names = prizes.slice(0, 3).map((p) => `${p.name}${p.placeTo > p.placeFrom ? ` ×${p.placeTo - p.placeFrom + 1}` : ''}`);
-  return <p className="mt-1 text-[14px] text-muted">{names.join(', ')}{prizes.length > 3 ? '…' : ''} · {winners} {plural(winners, 'победитель', 'победителя', 'победителей')}</p>;
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-x-1 text-[14px] text-muted">
+      {prizes.slice(0, 3).map((p, i) => (
+        <span key={`${p.placeFrom}-${i}`} className="inline-flex items-center gap-1">
+          {i > 0 && <span>,</span>}
+          {p.customEmojiId && <TgEmoji id={p.customEmojiId} alt="🎁" size="1.15em" />}
+          <span>{p.name}{p.placeTo > p.placeFrom ? ` ×${p.placeTo - p.placeFrom + 1}` : ''}</span>
+        </span>
+      ))}
+      {prizes.length > 3 && <span>…</span>}
+      <span>· {winners} {plural(winners, 'победитель', 'победителя', 'победителей')}</span>
+    </p>
+  );
 }
 
 function RowCard({ g, onOpen }: { g: GiveawayDto; onOpen(): void }) {

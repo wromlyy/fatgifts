@@ -117,7 +117,7 @@ const emptyDraft = (): Draft => ({
   autoAward: true,
   recheckOnFinish: true,
   pinned: false,
-  notifyOnPublish: true,
+  notifyOnPublish: false,
   postChatIds: [],
   postResults: true,
 });
@@ -525,7 +525,6 @@ function Editor({ draft, catalog, onClose, onSaved }: { draft: Draft; catalog: P
 
           <section className="fcard">
             <h3><span className="n">5</span>Публикация</h3>
-            <Check label="Разослать анонс в личку всем игрокам (от бота)" checked={d.notifyOnPublish} onChange={(v) => set('notifyOnPublish', v)} />
             <ChatPicker label="Пост в каналы (с кнопкой «Участвовать»)" value={d.postChatIds} onChange={(v) => set('postChatIds', v)} chats={chats} />
             <Check label="Итоги тоже отправить в эти каналы (кнопка «Проверить результаты»)" checked={d.postResults} onChange={(v) => set('postResults', v)} />
           </section>
@@ -549,7 +548,7 @@ function Editor({ draft, catalog, onClose, onSaved }: { draft: Draft; catalog: P
             </div>
           </section>
           <section className="fcard">
-            <h3>Пост в канале и в личке</h3>
+            <h3>Пост в канале</h3>
             <p className="muted" style={{ fontSize: 12, margin: '0 0 8px' }}>В пост уходит только заголовок и описание — ровно как вы написали.</p>
             <TgPreview
               html={`<b>${d.title || 'Без названия'}</b>${d.description ? `\n\n${d.description}` : ''}`}
