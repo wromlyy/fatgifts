@@ -9,7 +9,7 @@ import { Errors } from '../common/errors';
 import { parseTgHtml, tgPlainText } from '@fw/shared';
 
 
-/** Розыгрыши в админке: конструктор, публикация с рассылкой, итоги, выдача, отмена. */
+/** Розыгрыши в админке: конструктор, публикация, итоги, выдача, отмена. */
 @Controller('admin/giveaways')
 @UseGuards(AdminGuard)
 @RequirePerm('giveaways.manage')
