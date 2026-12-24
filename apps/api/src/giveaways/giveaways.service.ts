@@ -552,7 +552,7 @@ export class GiveawaysService implements OnModuleInit {
     return this.adminGet(id);
   }
 
-  /** Публикация: фиксируем хеш seed, статус ACTIVE (или SCHEDULED), по желанию — рассылка. */
+  /** Публикация: фиксируем хеш seed и статус ACTIVE (или SCHEDULED), без массовых ЛС-уведомлений. */
   async publish(id: string, by: string) {
     const g = await this.load(id);
     if (g.status !== 'DRAFT') throw Errors.notAllowed('Розыгрыш уже опубликован');
@@ -560,7 +560,7 @@ export class GiveawaysService implements OnModuleInit {
     if (g.finishMode === 'DATE' && g.endsAt && g.endsAt <= new Date()) throw Errors.validation('Дата окончания уже прошла');
     const seed = newSeed();
     const scheduled = g.startsAt && g.startsAt > new Date();
-    const updated = await this.prisma.giveaway.update({
+    await this.prisma.giveaway.update({
       where: { id },
       data: { status: scheduled ? 'SCHEDULED' : 'ACTIVE', seed, seedHash: hashSeed(seed), publishedAt: new Date(), startsAt: g.startsAt ?? new Date() },
     });
