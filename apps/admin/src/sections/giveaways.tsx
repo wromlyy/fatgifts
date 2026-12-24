@@ -548,7 +548,7 @@ function Editor({ draft, catalog, onClose, onSaved }: { draft: Draft; catalog: P
             </div>
           </section>
           <section className="fcard">
-            <h3>Пост в канале и в личке</h3>
+            <h3>Пост в канале</h3>
             <p className="muted" style={{ fontSize: 12, margin: '0 0 8px' }}>В пост уходит только заголовок и описание — ровно как вы написали.</p>
             <TgPreview
               html={`<b>${d.title || 'Без названия'}</b>${d.description ? `\n\n${d.description}` : ''}`}
