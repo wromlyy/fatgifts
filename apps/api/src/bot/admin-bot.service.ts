@@ -10,14 +10,14 @@ import { KvService } from '../common/kv.service';
 import { SettingsService } from '../settings/settings.service';
 import { AuditService } from '../common/audit.service';
 import { resolveAdmin, type AdminPrincipal } from '../admin/admin-auth';
-import { GiveawayInputSchema, GiveawaysService, type GiveawayInput } from '../giveaways/giveaways.service';
+import { GiveawayInputSchema, GiveawaysService, prizeHtml, type GiveawayInput } from '../giveaways/giveaways.service';
 import { StorageService } from '../system/storage.service';
 import { IpGuardService } from '../risk/ip-guard.service';
 import { NftPrizeService } from '../gifts/nft-prize.service';
 
 /** Ссылка на NFT из шага nft_link: хранится в KV, в callback_data только вес. */
 const NFT_DRAFT = (uid: number) => `admin:nft:draft:${uid}`;
-import { DURATIONS, GW_DRAFT_KEY, GW_DRAFT_TTL_SEC, draftToInput, emptyDraft, endFromDuration, fitsCallback, giveawayMediaType, missingFields, nftCaption, parseEndInput, type GwChannel, type GwDraft } from './gw-wizard';
+import { DURATIONS, GW_DRAFT_KEY, GW_DRAFT_TTL_SEC, draftToInput, emptyDraft, endFromDuration, fitsCallback, giveawayMediaType, missingFields, nftCaption, parseEndInput, parsePrizeText, type GwChannel, type GwDraft } from './gw-wizard';
 import { BroadcastService } from './broadcast.service';
 import { ChatsService } from '../channels/chats.service';
 import { MessagingService, stripButtonIcons } from '../system/messaging.service';
@@ -331,7 +331,7 @@ export class AdminBotService {
         case 'gwp': {
           const d = await this.gwGet(from.id);
           const p = await this.prisma.prize.findUniqueOrThrow({ where: { id: arg } });
-          Object.assign(d, { prizeId: p.id, prizeLabel: p.name, coins: 0, customName: null });
+          Object.assign(d, { prizeId: p.id, prizeLabel: p.name, coins: 0, customName: null, customEmojiId: null });
           await this.gwSet(from.id, d);
           await this.gwWinnersMenu(ctx, from.id, true);
           break;
@@ -453,7 +453,7 @@ export class AdminBotService {
   private async giveawayCard(ctx: Context, id: string) {
     const g = await this.giveaways.load(id);
     const when = g.finishMode === 'DATE' && g.endsAt ? `итоги ${g.endsAt.toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} МСК` : g.finishMode === 'PARTICIPANTS' ? `итоги при ${g.maxParticipants} участниках` : 'итоги вручную';
-    const prizes = g.prizes.map((p) => `${p.placeTo > p.placeFrom ? `${p.placeFrom}–${p.placeTo}` : p.placeFrom}. ${escapeTg(p.customName || p.prize?.name || `${p.coins} звёзд`)}`).join('\n');
+    const prizes = g.prizes.map((p) => `${p.placeTo > p.placeFrom ? `${p.placeFrom}–${p.placeTo}` : p.placeFrom}. ${prizeHtml(p.customName || p.prize?.name || `${p.coins} звёзд`, p.customEmojiId)}`).join('\n');
     const html = `${ICON[g.status] ?? ''} <b>${g.title}</b>\n\nУчастников: <b>${g.entriesCount}</b> · ${when}\n\n${prizes}`;
     const inline = (label: string): Btn => ({ text: label, switch_inline_query_chosen_chat: { query: `gw_${g.id}`, allow_channel_chats: true, allow_group_chats: true, allow_user_chats: true } });
     const kb: Kb = { inline_keyboard: [] };
@@ -534,7 +534,7 @@ export class AdminBotService {
     const rows: Btn[][] = [];
     for (let i = 0; i < prizes.length; i += 2) rows.push(prizes.slice(i, i + 2).map((p) => ({ text: p.name.slice(0, 30), callback_data: `ab:gwp:${p.id}` })).filter((b) => fitsCallback(b.callback_data)));
     rows.push(this.back('ab:gw', '❌ Отмена'));
-    await this.show(ctx, '🏆 <b>Шаг 3 из 5 · приз</b>\n\nВыберите подарок кнопкой или напишите сообщением:\n<code>100</code> — 100 звёзд на баланс победителя\n<code>iPhone 15</code> — любой приз по названию (выдаёте вручную)', { inline_keyboard: rows.filter((r) => r.length) }, edit);
+    await this.show(ctx, '🏆 <b>Шаг 3 из 5 · приз</b>\n\nВыберите подарок кнопкой или напишите сообщением:\n<code>100</code> — 100 звёзд на баланс победителя\n<code>iPhone 15</code> — любой приз по названию (выдаёте вручную)\nПеред названием или числом можно поставить премиум-эмодзи.', { inline_keyboard: rows.filter((r) => r.length) }, edit);
   }
 
   private async gwWinnersMenu(ctx: Context, uid: number, edit: boolean) {
@@ -542,7 +542,7 @@ export class AdminBotService {
     const d = await this.gwGet(uid);
     const prize = d.prizeLabel ?? (d.coins ? `${d.coins} звёзд` : d.customName ?? '—');
     const kb: Kb = { inline_keyboard: [[1, 3, 5, 10].map((n) => ({ text: String(n), callback_data: `ab:gww:${n}` })), this.back('ab:gw', '❌ Отмена')] };
-    await this.show(ctx, `👥 <b>Шаг 3 из 5 · победители</b>\n\nПриз: <b>${escapeTg(prize)}</b>\nСколько будет победителей? Нажмите кнопку или напишите число.`, kb, edit);
+    await this.show(ctx, `👥 <b>Шаг 3 из 5 · победители</b>\n\nПриз: <b>${prizeHtml(prize, d.customEmojiId)}</b>\nСколько будет победителей? Нажмите кнопку или напишите число.`, kb, edit);
   }
 
   private async gwCondMenu(ctx: Context, uid: number, edit: boolean) {
@@ -600,7 +600,7 @@ export class AdminBotService {
     }
     const miss = missingFields(d);
     const prize = d.prizeLabel ?? (d.coins ? `${d.coins} звёзд` : d.customName ?? '—');
-    const html = `👀 <b>Так пост увидят игроки</b> (сообщение выше)\n\n🏆 Приз: <b>${escapeTg(prize)}</b> × ${d.winners}\n📢 Подписка: ${d.channels.length ? d.channels.map((c) => escapeTg(c.title)).join(', ') : 'не нужна'}\n🎡 Мин. прокрутов: ${d.spins}\n⏰ Итоги: ${this.gwWhen(d.endsAt)}${media && !withMedia ? '\n\n⚠️ Текст длиннее 1024 символов — обложка не поместится, пост уйдёт текстом.' : ''}${miss.length ? `\n\n⚠️ Не хватает: ${miss.join(', ')}` : ''}`;
+    const html = `👀 <b>Так пост увидят игроки</b> (сообщение выше)\n\n🏆 Приз: <b>${prizeHtml(prize, d.customEmojiId)}</b> × ${d.winners}\n📢 Подписка: ${d.channels.length ? d.channels.map((c) => escapeTg(c.title)).join(', ') : 'не нужна'}\n🎡 Мин. прокрутов: ${d.spins}\n⏰ Итоги: ${this.gwWhen(d.endsAt)}${media && !withMedia ? '\n\n⚠️ Текст длиннее 1024 символов — обложка не поместится, пост уйдёт текстом.' : ''}${miss.length ? `\n\n⚠️ Не хватает: ${miss.join(', ')}` : ''}`;
     const kb: Kb = { inline_keyboard: [[{ text: '💾 Сохранить черновик', callback_data: 'ab:gwk' }, { text: '🚀 Опубликовать', callback_data: 'ab:gwgo', style: 'success' }], [{ text: '⏰ Другое время', callback_data: 'ab:gwend' }, { text: '🔄 Заново', callback_data: 'ab:gwn' }], this.back('ab:gw', '❌ Отмена')] };
     await this.show(ctx, html, kb, false);
   }
@@ -906,12 +906,15 @@ export class AdminBotService {
       if (st.step === 'gw_prize') {
         if (!text) return void (await ctx.reply('Нажмите подарок кнопкой или напишите число звёзд / название приза.'));
         const d = await this.gwGet(uid);
-        if (/^\d{1,7}$/.test(text)) {
-          const n = Number(text);
+        const message = ctx.message as { text: string; entities?: TgEntity[] };
+        const { label, customEmojiId } = parsePrizeText(message.text, message.entities);
+        d.customEmojiId = customEmojiId;
+        if (/^\d{1,7}$/.test(label)) {
+          const n = Number(label);
           if (n < 1 || n > 1_000_000) return void (await ctx.reply('Звёзд: от 1 до 1 000 000.'));
           Object.assign(d, { prizeId: null, coins: n, customName: null, prizeLabel: `${n} звёзд` });
         } else {
-          Object.assign(d, { prizeId: null, coins: 0, customName: text, prizeLabel: text });
+          Object.assign(d, { prizeId: null, coins: 0, customName: label, prizeLabel: label });
         }
         await this.gwSet(uid, d);
         return void (await this.gwWinnersMenu(ctx, uid, false));

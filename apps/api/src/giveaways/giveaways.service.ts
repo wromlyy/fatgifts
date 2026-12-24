@@ -102,6 +102,10 @@ export type GiveawayInput = z.infer<typeof GiveawayInputSchema>;
 const VISIBLE: GiveawayStatus[] = ['SCHEDULED', 'ACTIVE', 'FINISHED'];
 
 /** Название приза для показа и сообщений. */
+export function prizeHtml(name: string, id?: string | null) {
+  return (id && /^\d{5,25}$/.test(id) ? `<tg-emoji emoji-id="${id}">🎁</tg-emoji> ` : '') + escapeTg(name);
+}
+
 export function prizeName(p: { prize?: Prize | null; coins: number; customName?: string | null }): string {
   return p.customName || p.prize?.name || (p.coins ? `${p.coins} звёзд` : 'Приз');
 }
@@ -580,7 +584,7 @@ export class GiveawaysService implements OnModuleInit {
   /** Пост с итогами: заголовок и список победителей. Проверка честности — по кнопке. */
   async resultsHtml(g: FullGiveaway): Promise<string> {
     const winners = await this.winners(g.id, null);
-    const list = winners.slice(0, 30).map((w) => `${w.place}. ${escapeTg(w.maskedName)} — ${escapeTg(w.customName || w.prize?.name || `${w.coins} звёзд`)}`);
+    const list = winners.slice(0, 30).map((w) => `${w.place}. ${escapeTg(w.maskedName)} — ${prizeHtml(w.customName || w.prize?.name || `${w.coins} звёзд`, w.customEmojiId)}`);
     const head = (await this.settings.text('gw.results.title')).replace('{title}', '');
     return `<b>${g.title}</b>\n${escapeTg(head.replace(/[«»]/g, '').trim() || 'Итоги')}\n\n${list.length ? list.join('\n') : 'Победителей нет'}${winners.length > 30 ? `\n…и ещё ${winners.length - 30}` : ''}`;
   }

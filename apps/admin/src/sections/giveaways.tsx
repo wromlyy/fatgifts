@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { EMPTY_CONDITIONS, type GiveawayConditions, type PrizeDto } from '@fw/shared';
 import { Badge, Btn, Card, Check, Icon, Input, Modal, Select, StatusBadge, Switch, Table, TextArea } from '../ui';
 import { del, dt, get, post, put, upload } from '../api';
-import { ChatPicker, MediaPicker, RichEditor, TgInline, TgPreview, plainOf, useBotChats } from '../editor';
+import { EmojiPanel, emojiSrc, ChatPicker, MediaPicker, RichEditor, TgInline, TgPreview, plainOf, useBotChats } from '../editor';
 import { toast, useAct, useGet } from '../lib';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -305,6 +305,7 @@ function Editor({ draft, catalog, onClose, onSaved }: { draft: Draft; catalog: P
     if (url) setD((p) => ({ ...p, mediaUrl: url, mediaType: kind }));
   };
 
+  const [emojiRow, setEmojiRow] = useState<number | null>(null);
   const addPrize = () => setD((p) => ({ ...p, prizes: [...p.prizes, { placeFrom: winners + 1, placeTo: winners + 1, prizeId: null, coins: 0, customName: '', customEmojiId: null }] }));
   const chats = useBotChats().data ?? [];
   const setPrize = (i: number, patch: Partial<PrizeRow>) => setD((p) => ({ ...p, prizes: p.prizes.map((row, k) => (k === i ? { ...row, ...patch } : row)) }));
@@ -369,7 +370,20 @@ function Editor({ draft, catalog, onClose, onSaved }: { draft: Draft; catalog: P
                   {row.prizeId && <span className="badge badge-ok" style={{ position: 'absolute', right: 6, top: 9 }}>каталог</span>}
                 </span>
                 <input type="number" min={0} value={row.coins} aria-label="Звёзды" onChange={(e) => setPrize(i, { coins: Number(e.target.value) || 0 })} />
-                <Btn className="btn-sm" variant="ghost" aria-label="Удалить приз" disabled={d.prizes.length === 1} onClick={() => setD((p) => ({ ...p, prizes: p.prizes.filter((_, k) => k !== i) }))}><Icon name="trash" size={15} /></Btn>
+                <Btn className="btn-sm" variant="ghost" aria-label="Удалить приз" disabled={d.prizes.length === 1} onClick={() => { setEmojiRow(null); setD((p) => ({ ...p, prizes: p.prizes.filter((_, k) => k !== i) })); }}><Icon name="trash" size={15} /></Btn>
+                <div className="row" style={{ gridColumn: '1 / -1' }}>
+                  <Btn className="btn-sm" aria-expanded={emojiRow === i} onClick={() => setEmojiRow(emojiRow === i ? null : i)}>
+                    {row.customEmojiId && <img src={emojiSrc(row.customEmojiId)} alt="" width={24} height={24} />}
+                    {row.customEmojiId ? 'Изменить эмодзи' : '+ Премиум-эмодзи'}
+                  </Btn>
+                  {row.customEmojiId && <Btn className="btn-sm" variant="ghost" onClick={() => { setPrize(i, { customEmojiId: null }); setEmojiRow(null); }}>Убрать эмодзи</Btn>}
+                </div>
+                {emojiRow === i && <div style={{ gridColumn: '1 / -1', minWidth: 0 }}>
+                  <EmojiPanel premiumOnly onPick={({ id }) => {
+                    if (id) setPrize(i, { customEmojiId: id });
+                    setEmojiRow(null);
+                  }} />
+                </div>}
               </div>
             ))}
             <div className="row" style={{ marginTop: 10 }}>
@@ -524,7 +538,7 @@ function Editor({ draft, catalog, onClose, onSaved }: { draft: Draft; catalog: P
             <div className="prev-phone">
               <div className="gw-prev">
                 <div className="media">
-                  {d.mediaUrl ? (d.mediaType === 'VIDEO' ? <video src={d.mediaUrl} muted loop autoPlay playsInline /> : <img src={d.mediaUrl} alt="" />) : d.prizes[0]?.prizeId ? <img src={catalog.find((c) => c.id === d.prizes[0].prizeId)?.imageUrl} alt="" style={{ position: 'static', width: 86, height: 86, objectFit: 'contain' }} /> : <Icon name="trophy" size={48} />}
+                  {d.mediaUrl ? (d.mediaType === 'VIDEO' ? <video src={d.mediaUrl} muted loop autoPlay playsInline /> : <img src={d.mediaUrl} alt="" />) : d.prizes[0]?.customEmojiId ? <img src={emojiSrc(d.prizes[0].customEmojiId)} alt="" style={{ position: 'static', width: 86, height: 86 }} /> : d.prizes[0]?.prizeId ? <img src={catalog.find((c) => c.id === d.prizes[0].prizeId)?.imageUrl} alt="" style={{ position: 'static', width: 86, height: 86, objectFit: 'contain' }} /> : <Icon name="trophy" size={48} />}
                 </div>
                 <div className="body">
                   <h4>{d.title ? <TgInline html={d.title} /> : 'Без названия'}</h4>

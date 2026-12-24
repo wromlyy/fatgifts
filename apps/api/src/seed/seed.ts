@@ -36,7 +36,7 @@ const gift = (slug: string, name: string, telegramGiftId: string, coinValue: num
 });
 
 export const SEED_PRIZES: SeedPrize[] = [
-  // На колесе — по одному подарку на каждую цену (15 / 25 / 50 / 100): Мишка, Роза, Ракета, Кольцо.
+  // Ангел получает часть веса подарков за 50 звёзд после настройки обоих колёс.
   // Остальные подарки не разыгрываются на колесе (вес 0), но доступны за звёзды и в розыгрышах.
   gift('bear', 'Мишка', '5170233102089322756', 15, 3600, 1),
   gift('rose', 'Роза', '5168103777563050263', 25, 3000, 2),
@@ -49,6 +49,7 @@ export const SEED_PRIZES: SeedPrize[] = [
   gift('champagne', 'Шампанское', '6028601630662853006', 50, 0, 9),
   gift('cup', 'Кубок', '5168043875654172773', 100, 0, 10),
   gift('gem', 'Алмаз', '5170521118301225164', 100, 0, 11),
+  gift('angel', 'Мишка-ангел', '5868290979907241513', 50, 0, 12),
   // Кепки вместо звёзд: 1 кепка за сектор; N кепок (settings.caps.target, по умолчанию 4) = Мишка.
   { slug: 'caps', name: 'Кепка', type: 'CAPS', imageUrl: '/api/caps/icon', coinValue: 0, coinsAmount: 1, weightPpm: 150_000, starCost: 0, withdrawable: false, visualWeight: 10, sortOrder: 19, color: null },
   // Звёзды на колесе больше не выпадают (вес 0); приз оставлен для старых прокрутов в истории.
@@ -81,6 +82,34 @@ const LEGACY_SECTOR_ORDERS = [
 
 /** Старые нарисованные картинки (до настоящих подарков) — заменяются при обновлении. */
 const LEGACY_IMAGE = /^\.?\/prizes\/[a-z]+\.svg$/;
+
+/** Однократное обновление существующих колёс без сброса настроек и изменения суммы весов. */
+export async function addAngelToWheels(prisma: PrismaClient) {
+  const key = 'upgrade.angel-5868290979907241513';
+  await prisma.$transaction(async (tx) => {
+    if (await tx.setting.findUnique({ where: { key } })) return;
+    const angel = await tx.prize.findUniqueOrThrow({ where: { slug: 'angel' } });
+    for (const wheel of ['REGULAR', 'PREMIUM'] as const) {
+      const field = wheel === 'REGULAR' ? 'weightPpm' : 'premiumWeightPpm';
+      const sectors = await tx.wheelSector.findMany({ where: { wheel }, include: { prize: true } });
+      if (!sectors.some((s) => s.prizeId === angel.id)) {
+        const position = Math.max(-1, ...sectors.map((s) => s.position)) + 1;
+        await tx.wheelSector.create({ data: { wheel, position, prizeId: angel.id, visualWeight: angel.visualWeight, label: angel.name } });
+      }
+      // На новой базе премиум-пресет уже учёл ангела.
+      if (angel[field] > 0) continue;
+      const candidates = sectors.filter((s) => s.enabled && s.prize.enabled && s.prize.type === 'REAL' && s.prize[field] > 1);
+      const donor = candidates.find((s) => s.prize.slug === 'rocket')
+        ?? candidates.find((s) => s.prize.starCost === 50)
+        ?? candidates.sort((a, b) => b.prize[field] - a.prize[field])[0];
+      if (!donor) continue;
+      const share = Math.floor(donor.prize[field] / 2);
+      await tx.prize.update({ where: { id: donor.prizeId }, data: { [field]: { decrement: share } } });
+      await tx.prize.update({ where: { id: angel.id }, data: { [field]: share } });
+    }
+    await tx.setting.create({ data: { key, value: 'applied', updatedBy: 'seed' } });
+  });
+}
 
 export async function runSeed(prisma: PrismaClient) {
   const adminIds = (process.env.ADMIN_IDS ?? '')
@@ -229,6 +258,7 @@ export async function runSeed(prisma: PrismaClient) {
   }
 
   await applyPremiumChances(prisma);
+  await addAngelToWheels(prisma);
 
   // 5. Пакеты прокрутов за Stars
   if ((await prisma.starPackage.count()) === 0) {

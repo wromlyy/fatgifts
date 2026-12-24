@@ -294,12 +294,13 @@ export function RichEditor({ label, value, onChange, limit = 4096, placeholder =
 // ================================================================ Окно премиум-эмодзи
 
 /** Окно эмодзи: вставьте ссылку на пак t.me/addemoji/… — и эмодзи выбираются кликом. */
-export function EmojiPanel({ onPick }: { onPick(e: { id?: string; alt: string }): void }) {
+export function EmojiPanel({ onPick, premiumOnly = false }: { premiumOnly?: boolean; onPick(e: { id?: string; alt: string }): void }) {
   const { data } = useGet<{ packs: { name: string; title: string; items: { id: string; alt: string }[] }[]; loose: { id: string; alt: string }[]; bot: boolean }>('/admin/emoji');
-  const [tab, setTab] = useState<string>('common');
+  const [selectedTab, setTab] = useState<string>('common');
   const [input, setInput] = useState('');
   const { busy, run } = useAct();
   const packs = data?.packs ?? [];
+  const tab = premiumOnly && selectedTab === 'common' ? packs[0]?.name ?? 'loose' : selectedTab;
   const current = tab === 'common' ? null : tab === 'loose' ? { items: data?.loose ?? [] } : packs.find((p) => p.name === tab);
 
   const add = async () => {
@@ -322,7 +323,7 @@ export function EmojiPanel({ onPick }: { onPick(e: { id?: string; alt: string })
         {data && !data.bot && <b className="bad"> Бот не настроен — паки загрузятся после подключения бота.</b>}
       </p>
       <div className="ed-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'common'} onClick={() => setTab('common')}>Обычные</button>
+        {!premiumOnly && <button type="button" role="tab" aria-selected={tab === 'common'} onClick={() => setTab('common')}>Обычные</button>}
         {packs.map((p) => (
           <button key={p.name} type="button" role="tab" aria-selected={tab === p.name} onClick={() => setTab(p.name)} title={p.name}>
             <img src={emojiSrc(p.items[0].id)} alt="" width={18} height={18} /> {p.title}
@@ -344,7 +345,7 @@ export function EmojiPanel({ onPick }: { onPick(e: { id?: string; alt: string })
             ))}
         {tab !== 'common' && !current?.items.length && <p className="muted pad">Пусто</p>}
       </div>
-      {tab !== 'common' && tab !== 'loose' && (
+      {!premiumOnly && tab !== 'common' && tab !== 'loose' && (
         <div className="row end" style={{ marginTop: 6 }}>
           <Btn className="btn-sm" variant="ghost" disabled={busy} onClick={() => run(() => post('/admin/emoji/remove', { pack: tab }), 'Пак убран', ['/admin/emoji']).then(() => setTab('common'))}>Убрать пак</Btn>
         </div>

@@ -25,6 +25,7 @@ export interface GwDraft {
   prizeLabel: string | null;
   coins: number;
   customName: string | null;
+  customEmojiId?: string | null;
   winners: number;
   channels: GwChannel[];
   spins: number;
@@ -121,7 +122,7 @@ export function draftToInput(d: GwDraft) {
     finishMode: 'DATE' as const,
     maxParticipants: null,
     conditions: { fee: null, channels: d.channels, inviteFriends: 0, spins: Math.max(0, Math.round(d.spins)), captcha: true, minAgeDays: 0 },
-    prizes: [{ placeFrom: 1, placeTo: winners, prizeId: d.prizeId, coins: d.prizeId ? 0 : Math.max(0, Math.round(d.coins)), customName: d.prizeId || d.coins ? null : d.customName, customEmojiId: null }],
+    prizes: [{ placeFrom: 1, placeTo: winners, prizeId: d.prizeId, coins: d.prizeId ? 0 : Math.max(0, Math.round(d.coins)), customName: d.prizeId || d.coins ? null : d.customName, customEmojiId: d.customEmojiId ?? null }],
     autoAward: true,
     recheckOnFinish: true,
     pinned: false,
@@ -139,4 +140,12 @@ export function draftToInput(d: GwDraft) {
 /** Telegram ограничивает callback_data 64 байтами (UTF-8). */
 export function fitsCallback(data: string): boolean {
   return Buffer.byteLength(data, 'utf8') <= 64;
+}
+
+/** Смещения Telegram задаются в единицах UTF-16 исходного сообщения, до trim(). */
+export function parsePrizeText(raw: string, entities: { type: string; offset: number; length: number; custom_emoji_id?: string }[] = []) {
+  const icon = entities.find((e) => e.type === 'custom_emoji' && /^\d{5,25}$/.test(e.custom_emoji_id ?? ''));
+  if (!icon) return { label: raw.trim(), customEmojiId: null };
+  const label = (raw.slice(0, icon.offset) + raw.slice(icon.offset + icon.length)).trim();
+  return { label: label || 'Приз', customEmojiId: icon.custom_emoji_id! };
 }

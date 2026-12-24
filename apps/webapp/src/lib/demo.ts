@@ -32,6 +32,7 @@ const prizes = {
   rose: P('rose', 'Роза', 'REAL', 25),
   cake: P('cake', 'Торт', 'REAL', 50),
   bouquet: P('bouquet', 'Букет', 'REAL', 50),
+  angel: P('angel', 'Мишка-ангел', 'REAL', 50),
   rocket: P('rocket', 'Ракета', 'REAL', 50),
   champagne: P('champagne', 'Шампанское', 'REAL', 50),
   cup: P('cup', 'Кубок', 'REAL', 100),
@@ -43,10 +44,10 @@ const prizes = {
 };
 
 const order: [keyof typeof prizes, number][] = [
-  ['bear', 10], ['empty', 10], ['caps', 10], ['rose', 10], ['empty', 10], ['rocket', 10], ['caps', 10], ['empty', 10], ['ring', 10], ['empty', 10],
+  ['bear', 10], ['empty', 10], ['caps', 10], ['rose', 10], ['empty', 10], ['rocket', 10], ['caps', 10], ['empty', 10], ['ring', 10], ['empty', 10], ['angel', 10],
 ];
 const sectors: SectorDto[] = order.map(([slug, w], i) => ({ id: `s${i}`, position: i, visualWeight: w, label: prizes[slug].name, color: null, prize: prizes[slug] }));
-const premiumOrder: (keyof typeof prizes)[] = ['gem', 'empty', 'caps', 'cup', 'empty', 'champagne', 'bouquet', 'empty', 'ring', 'caps', 'cake', 'empty'];
+const premiumOrder: (keyof typeof prizes)[] = ['gem', 'empty', 'caps', 'cup', 'empty', 'champagne', 'bouquet', 'empty', 'ring', 'caps', 'cake', 'empty', 'angel'];
 const premiumSectors: SectorDto[] = premiumOrder.map((slug, i) => ({ id: `p${i}`, position: i, visualWeight: 10, label: prizes[slug].name, color: null, prize: prizes[slug] }));
 
 const now = () => new Date();
@@ -193,7 +194,7 @@ const tasks: TaskDto[] = [
 function pickSector(): SectorDto {
   // Демо: только визуальный розыгрыш, без связи с реальными шансами сервера.
   const r = Math.random();
-  const slug = r < 0.1 ? 'bear' : r < 0.17 ? 'rose' : r < 0.21 ? 'rocket' : r < 0.23 ? 'ring' : r < 0.5 ? 'caps' : 'empty';
+  const slug = r < 0.1 ? 'bear' : r < 0.17 ? 'rose' : r < 0.19 ? 'rocket' : r < 0.21 ? 'angel' : r < 0.23 ? 'ring' : r < 0.5 ? 'caps' : 'empty';
   const options = sectors.filter((s) => s.prize.slug === slug);
   return options[Math.floor(Math.random() * options.length)];
 }
@@ -255,7 +256,7 @@ export async function demoFetch<T>(method: string, path: string, body?: unknown)
     case 'GET /giveaways':
       return out(giveaways);
     case 'GET /inventory':
-      return out({ coins: state.coins, items: state.inventory.filter((i) => i.status === 'OWNED' || i.status === 'WITHDRAWING'), catalog: [prizes.bear, prizes.heart, prizes.rose, prizes.cake, prizes.ring], coinsPerStar: 1, coinsPerExchangeSpin: 10 });
+      return out({ coins: state.coins, items: state.inventory.filter((i) => i.status === 'OWNED' || i.status === 'WITHDRAWING'), catalog: [prizes.bear, prizes.heart, prizes.rose, prizes.cake, prizes.angel, prizes.ring], coinsPerStar: 1, coinsPerExchangeSpin: 10 });
     case 'GET /referrals':
       return out({ refLink: me().refLink, invited: 3, active: 1, pending: 1, weekTop: [{ maskedName: 'ma•••im', count: 12 }, { maskedName: 'ol•••ga', count: 9 }, { maskedName: 'ки•••ра', count: 7 }, { maskedName: 'de•••ov', count: 4 }], chance: me().chance, boostedLeft: 14, boostedPerDay: 15 } satisfies ReferralInfoDto);
     case 'GET /tasks':

@@ -18,7 +18,7 @@ const plainTitle = (html: string) => tgPlainText(parseTgHtml(html));
 
 /** Иконка приза: подарок из каталога, премиум-эмодзи произвольного приза, иначе — подарок/звезда. */
 function PrizeIcon({ p, size }: { p: { prize: GiveawayPrizeDto['prize']; customName: string | null; customEmojiId: string | null; coins: number }; size: number }) {
-  if (p.prize && !p.customName) return <PrizeImage prize={p.prize} size={size} />;
+  if (p.prize && !p.customName && !p.customEmojiId) return <PrizeImage prize={p.prize} size={size} />;
   if (p.customEmojiId) return <span className="grid shrink-0 place-items-center rounded-[12px] bg-[rgba(51,144,236,0.16)]" style={{ width: size, height: size }}><TgEmoji id={p.customEmojiId} alt="🎁" size={size * 0.66} /></span>;
   if (p.customName) return <span className="grid shrink-0 place-items-center rounded-[12px] bg-[rgba(51,144,236,0.16)]" style={{ width: size, height: size, fontSize: size * 0.5 }} aria-hidden>🎁</span>;
   return <span className="grid shrink-0 place-items-center" style={{ width: size, height: size }}><StarIcon size={size * 0.68} /></span>;
@@ -93,6 +93,8 @@ function Media({ g, height, autoPlay = true }: { g: Pick<GiveawayDto, 'mediaUrl'
         <video src={g.mediaUrl} poster={poster} autoPlay={autoPlay} muted loop playsInline preload="metadata" aria-label={plainTitle(g.title)} />
       ) : g.mediaUrl ? (
         <img src={g.mediaUrl} alt={plainTitle(g.title)} loading="lazy" />
+      ) : g.prizes[0]?.customEmojiId ? (
+        <div className="absolute inset-0 grid place-items-center"><TgEmoji id={g.prizes[0].customEmojiId} alt="🎁" size={height * 0.62} /></div>
       ) : top ? (
         <div className="absolute inset-0 grid place-items-center">
           <img src={top.imageUrl} alt={top.name} className="gift-img float" style={{ width: height * 0.62, height: height * 0.62 }} />
@@ -425,9 +427,9 @@ function Results({ g }: { g: GiveawayDetailDto }) {
     <>
       {mine && (
         <div className="section mt-3 p-4 text-center" style={{ background: 'radial-gradient(circle at 50% 0%, rgba(52,199,89,0.35), transparent 70%), #1c1c1e' }}>
-          {mine.prize && <PrizeImage prize={mine.prize} size={110} glow className="mx-auto" />}
+          {mine.prize && !mine.customEmojiId && <PrizeImage prize={mine.prize} size={110} glow className="mx-auto" />}
           {mine.prize?.nft && <NftAttrs nft={mine.prize.nft} className="mx-auto mt-2 max-w-[280px]" />}
-          {!mine.prize && <span className="mx-auto grid h-[110px] w-[110px] place-items-center"><PrizeIcon p={mine} size={96} /></span>}
+          {(!mine.prize || mine.customEmojiId) && <span className="mx-auto grid h-[110px] w-[110px] place-items-center"><PrizeIcon p={mine} size={96} /></span>}
           <p className="mt-2 text-[22px] font-bold">Вы выиграли: {mine.customName ?? (mine.prize ? mine.prize.name : `${mine.coins} звёзд`)}!</p>
           <p className="text-[14px] text-[#e5e5ea]">Место {mine.place} · {mine.prize ? 'подарок уже в инвентаре' : mine.customName ? 'администратор свяжется с вами, чтобы передать приз' : 'звёзды на балансе'}</p>
           {mine.prize && <GlassButton variant="gold" className="mt-3 w-full" onClick={() => setTab('inventory')}>Открыть инвентарь</GlassButton>}

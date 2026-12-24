@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { parseEndInput, endFromDuration, draftToInput, missingFields, emptyDraft, fitsCallback, giveawayMediaType, DURATIONS } = require('../dist/bot/gw-wizard.js');
+const { parsePrizeText, parseEndInput, endFromDuration, draftToInput, missingFields, emptyDraft, fitsCallback, giveawayMediaType, DURATIONS } = require('../dist/bot/gw-wizard.js');
 
 test('дата «ДД.ММ ЧЧ:ММ» читается по Москве', () => {
   const now = new Date('2026-03-10T09:00:00Z'); // 12:00 МСК
@@ -67,4 +67,17 @@ test('giveaway schema accepts long title, description and custom prize name', as
   assert.equal(parsed.title, data.title);
   assert.equal(parsed.description, data.description);
   assert.equal(parsed.prizes[0].customName, data.prizes[0].customName);
+});
+
+test('премиум-эмодзи приза сохраняется отдельно от названия и звёзд', () => {
+  const id = '5400365459923049246';
+  const entities = [{ type: 'custom_emoji', offset: 2, length: 2, custom_emoji_id: id }];
+  const parsed = parsePrizeText('  🎁 Мишка', entities);
+  assert.deepEqual(parsed, { label: 'Мишка', customEmojiId: id });
+  assert.equal(parsePrizeText('  🎁 100', entities).label, '100');
+  assert.equal(parsePrizeText('🎁 Мишка').label, '🎁 Мишка');
+  for (const prize of [{ customName: parsed.label }, { coins: 100 }, { prizeId: 'bear' }]) {
+    const input = draftToInput({ ...emptyDraft(), ...prize, customEmojiId: id });
+    assert.equal(input.prizes[0].customEmojiId, id);
+  }
 });
