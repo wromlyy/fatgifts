@@ -41,6 +41,7 @@ export interface GameSettings {
     minHours: number; // холд: минимальный «возраст» приглашённого
     maxRiskScore: number; // реферал с риском выше не засчитывается
   };
+  arena: { feePercent: number };
   economy: {
     coinsPerStar: number; // курс для «докинуть звёздами»: 1 Star = N монет
     spinsPerGiftExchange: number; // сколько прокрутов даёт обмен подарка (за каждые N монет)
@@ -213,6 +214,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   },
   freeSpin: { intervalMinutes: 1440 },
   referral: { friendSpins: 1, referrerSpins: 1, minSpins: 3, minHours: 24, maxRiskScore: 60 },
+  arena: { feePercent: 5 },
   economy: { coinsPerStar: 1, spinsPerGiftExchange: 1, coinsPerExchangeSpin: 10, dailyBonusCoins: 2 },
   captcha: {
     kind: 'IMAGE_TEXT',

@@ -3,6 +3,7 @@
  * Никаких реальных данных и платежей. В интерфейсе показывается метка «Демо».
  * Структуры совпадают с DTO из @fw/shared.
  */
+import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, type ArenaState } from '@fw/shared';
 import type {
   ChannelGateDto,
   FeedItemDto,
@@ -208,6 +209,8 @@ export async function demoFetch<T>(method: string, path: string, body?: unknown)
   const out = (v: unknown) => v as T;
 
   switch (route) {
+    case 'GET /arena': return out(demoArena());
+    case 'POST /arena/bet': return out(demoArena(b));
     case 'POST /auth/telegram':
       return out({ token: 'demo', me: me(), deviceHash: null });
     case 'GET /auth/me':
@@ -354,4 +357,44 @@ export async function demoFetch<T>(method: string, path: string, body?: unknown)
     return out({ coins: t.rewardCoins, spins: t.rewardSpins });
   }
   throw new ApiError(404, 'NOT_FOUND', `demo: ${route}`);
+}
+
+let arena: ArenaState | undefined;
+const demoKeys = new Set<string>();
+function demoArena(bet?: Record<string, string>) {
+  const now = Date.now();
+  if (arena && now >= arena.closes) {
+    const total = arena.players.reduce((n,p) => n+p.stake,0);
+    arena.winner ??= arenaWinner(arena.players, Math.floor(Math.random()*total));
+    if (now >= arena.closes+THROW_MS && arena.history[0]?.id !== arena.id) {
+      const winner = arena.players[arena.winner];
+      const payout = arenaPayout(total,arena.fee);
+      if (winner.mine) state.coins += payout;
+      arena.history.unshift({ id: arena.id, name: winner.name, payout });
+    }
+  }
+  if (!arena || now >= arena.closes+THROW_MS+RESULT_MS) {
+    demoKeys.clear();
+    arena = { now, id: (arena?.id ?? 0)+1, closes: now+20000, fee: 5, winner: null,
+      history: arena?.history.slice(0,10) ?? [],
+      players: ['Мира','Тимур','Саша','Кира','Лис','Илья','Алина','Олег','Юля','Даня'].map((name,i) =>
+        ({ name, stake: [63,210,35,100,50,24,80,40,55,70][i], photo: null, mine: false })) };
+  }
+  if (bet && !demoKeys.has(bet.key)) {
+    const amount = Number(bet.amount);
+    if (now >= arena.closes || Number(bet.id) !== arena.id) throw new Error('closed');
+    if (bet.gift) {
+      const i = state.inventory.findIndex(item => item.id === bet.gift && item.status === 'OWNED' && item.prize.coinValue === amount);
+      if (i < 0) throw new Error('gift');
+      state.inventory.splice(i,1);
+    } else {
+      if (state.coins < amount) throw new Error('balance');
+      state.coins -= amount;
+    }
+    const mine = arena.players.find(p => p.mine);
+    if (mine) mine.stake += amount;
+    else arena.players.push({ name: 'Вы', stake: amount, mine: true, photo: null });
+    demoKeys.add(bet.key);
+  }
+  return structuredClone({ ...arena, now });
 }

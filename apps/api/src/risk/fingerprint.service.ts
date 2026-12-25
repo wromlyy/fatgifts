@@ -25,7 +25,6 @@ export type DeviceComponents = z.infer<typeof DeviceComponentsSchema>;
 
 export interface DeviceRecordResult {
   hash: string;
-  accountsOnDevice: number;
   deviceChanged: boolean;
   ipChanged: boolean;
 }
@@ -59,11 +58,11 @@ export class FingerprintService {
       },
       update: { ip, subnet: subnetOf(ip), lastSeenAt: now, seenCount: { increment: 1 }, userAgent: c.userAgent },
     });
-    await this.prisma.user.update({ where: { id: userId }, data: { lastDeviceHash: hash, lastIp: ip } });
-    const accountsOnDevice = await this.prisma.deviceFingerprint.count({ where: { hash } });
+    if (prev.lastDeviceHash !== hash || prev.lastIp !== ip) {
+      await this.prisma.user.update({ where: { id: userId }, data: { lastDeviceHash: hash, lastIp: ip } });
+    }
     return {
       hash,
-      accountsOnDevice,
       deviceChanged: Boolean(prev.lastDeviceHash && prev.lastDeviceHash !== hash),
       ipChanged: Boolean(prev.lastIp && ip && subnetOf(prev.lastIp) !== subnetOf(ip)),
     };

@@ -3,7 +3,7 @@ import { parseGiveawayStartParam, type ChannelGateDto } from '@fw/shared';
 import { ApiError } from './lib/api';
 import { tg } from './lib/tg';
 
-export type Tab = 'wheel' | 'giveaways' | 'tasks' | 'friends' | 'inventory' | 'profile';
+export type Tab = 'games' | 'wheel' | 'giveaways' | 'tasks' | 'friends' | 'inventory' | 'profile';
 
 interface Toast {
   id: number;
@@ -32,7 +32,7 @@ interface AppState {
 
 let toastId = 0;
 
-const TABS: Tab[] = ['wheel', 'giveaways', 'tasks', 'friends', 'inventory', 'profile'];
+const TABS: Tab[] = ['wheel', 'games', 'giveaways', 'tasks', 'friends', 'inventory', 'profile'];
 /**
  * Стартовый экран: ?tab=giveaways&gw=<id> (кнопка из рассылки бота) или
  * start_param `gw_<id>` (ссылка t.me/bot?startapp=gw_<id>).

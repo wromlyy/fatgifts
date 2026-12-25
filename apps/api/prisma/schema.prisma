@@ -117,6 +117,8 @@ model User {
 
   @@index([createdAt])
   @@index([lastSeenAt])
+  @@index([totalSpins])
+  @@index([registrationIp, createdAt])
   @@index([riskScore])
   @@index([referrerId])
   @@index([status])

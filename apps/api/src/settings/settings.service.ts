@@ -8,14 +8,25 @@ import { PrismaService } from '../prisma/prisma.service';
  */
 @Injectable()
 export class SettingsService {
-  private cache: { at: number; value: GameSettings } | null = null;
-  private contentCache: { at: number; value: Record<string, string> } | null = null;
+  private cache: { at: number; value: Promise<GameSettings> } | null = null;
+  private contentCache: { at: number; value: Promise<Record<string, string>> } | null = null;
   private static readonly TTL_MS = 5_000;
 
   constructor(private readonly prisma: PrismaService) {}
 
   async all(): Promise<GameSettings> {
     if (this.cache && Date.now() - this.cache.at < SettingsService.TTL_MS) return this.cache.value;
+    const value = this.loadAll();
+    this.cache = { at: Date.now(), value };
+    try {
+      return await value;
+    } catch (err) {
+      if (this.cache?.value === value) this.cache = null;
+      throw err;
+    }
+  }
+
+  private async loadAll(): Promise<GameSettings> {
     const rows = await this.prisma.setting.findMany({ where: { key: { startsWith: 'settings.' } } });
     const value = structuredClone(DEFAULT_SETTINGS) as GameSettings;
     for (const row of rows) {
@@ -27,7 +38,6 @@ export class SettingsService {
         /* битое значение — остаются значения по умолчанию */
       }
     }
-    this.cache = { at: Date.now(), value };
     return value;
   }
 
@@ -49,6 +59,17 @@ export class SettingsService {
 
   async content(): Promise<Record<string, string>> {
     if (this.contentCache && Date.now() - this.contentCache.at < SettingsService.TTL_MS) return this.contentCache.value;
+    const value = this.loadContent();
+    this.contentCache = { at: Date.now(), value };
+    try {
+      return await value;
+    } catch (err) {
+      if (this.contentCache?.value === value) this.contentCache = null;
+      throw err;
+    }
+  }
+
+  private async loadContent(): Promise<Record<string, string>> {
     const rows = await this.prisma.setting.findMany({ where: { key: { startsWith: 'content.' } } });
     const value: Record<string, string> = { ...DEFAULT_CONTENT };
     for (const r of rows) {
@@ -58,7 +79,6 @@ export class SettingsService {
         /* skip */
       }
     }
-    this.contentCache = { at: Date.now(), value };
     return value;
   }
 

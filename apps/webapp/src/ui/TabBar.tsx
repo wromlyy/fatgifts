@@ -1,9 +1,10 @@
-import { Gift, ListChecks, Package, Trophy, UsersThree, type Icon } from '@phosphor-icons/react';
+import { GameController, Gift, ListChecks, Package, Trophy, UsersThree, type Icon } from '@phosphor-icons/react';
 import { useApp, type Tab } from '../store';
 import { haptic } from '../lib/tg';
 
 const TABS: { id: Tab; label: string; icon: Icon }[] = [
   { id: 'wheel', label: 'Колесо', icon: Gift },
+  { id: 'games', label: 'Игры', icon: GameController },
   { id: 'giveaways', label: 'Розыгрыши', icon: Trophy },
   { id: 'tasks', label: 'Задания', icon: ListChecks },
   { id: 'friends', label: 'Друзья', icon: UsersThree },

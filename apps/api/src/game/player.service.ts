@@ -51,6 +51,10 @@ export class PlayerService {
     };
     const existing = await this.prisma.user.findUnique({ where: { telegramId } });
     if (existing) {
+      const unchanged = Object.entries(profile).every(([k, v]) => existing[k as keyof User] === v);
+      if (unchanged && !opts.chatId && existing.lastSeenAt && Date.now() - existing.lastSeenAt.getTime() < 30000) {
+        return { user: existing, created: false };
+      }
       const user = await this.prisma.user.update({
         where: { id: existing.id },
         data: {

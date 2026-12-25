@@ -455,6 +455,7 @@ export class AdminGameController {
       if (typeof v === 'number' && (!Number.isFinite(v) || v < 0)) throw Errors.validation(`${section}.${k}: неотрицательное число`);
       clean[k] = v;
     }
+    if (s === 'arena' && typeof clean.feePercent === 'number' && clean.feePercent > 100) throw Errors.validation('Комиссия не выше 100%');
     if (s === 'chance' && typeof clean.capPpm === 'number' && clean.capPpm > 500_000) throw Errors.validation('Потолок шанса не выше 50%');
     if (s === 'withdrawal' && typeof clean.contactUsername === 'string' && clean.contactUsername && !/^@?[A-Za-z0-9_]{4,32}$/.test(clean.contactUsername)) throw Errors.validation('Контакт для вывода: @username');
     if (s === 'welcome') {

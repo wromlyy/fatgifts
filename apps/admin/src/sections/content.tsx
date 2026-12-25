@@ -301,6 +301,7 @@ export function ThemeEditor() {
 
 
 const SECTION_TITLES: Partial<Record<keyof GameSettings, string>> = {
+  arena: 'Арена',
   chance: 'Шанс', freeSpin: 'Бесплатный прокрут', referral: 'Рефералы и холд', economy: 'Экономика', triggers: 'Автотриггеры',
   caps: 'Кепки на колесе', maintenance: 'Техработы', features: 'Флаги функций', broadcast: 'Рассылки', captcha: 'Капча', risk: 'Риск-скоринг',
 };
@@ -336,6 +337,7 @@ export function DecorSettings() {
 }
 
 const FIELD_LABELS: Record<string, string> = {
+  feePercent: 'Комиссия бота от банка, % (0–100)',
   basePpm: 'Базовый шанс на подарок, %', streakBonusPpmPerDay: 'Прибавка за каждый день серии, %', friendBonusPpm: 'Прибавка за каждого активного друга, %', capPpm: 'Максимальный шанс, %', boostedSpinsPerDay: 'Сколько первых прокрутов в сутки с повышенным шансом', boostedExtraPpm: 'Прибавка повышенного прокрута, %', activeFriendDays: 'Друг активен, если крутил за последние N дней', exchangeSpinChancePpm: 'Шанс прокрута, полученного обменом, %', paidMultiplier: 'Прокрут за Stars: шанс на подарок ×N', paidCapPpm: 'Максимальный шанс прокрута за Stars, %',
   intervalMinutes: 'Интервал бесплатного прокрута, мин',
   friendSpins: 'Другу при входе, прокрутов', referrerSpins: 'Пригласившему, прокрутов', minSpins: 'Холд: мин. прокрутов друга', minHours: 'Холд: мин. часов', maxRiskScore: 'Макс. риск друга',

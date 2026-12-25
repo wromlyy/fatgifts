@@ -15,3 +15,4 @@ export const APP_NAME = 'Колесо Фортуны';
 export const STARS_CURRENCY = 'XTR' as const;
 
 export * from './giveaway-link.js';
+export * from './arena.js';

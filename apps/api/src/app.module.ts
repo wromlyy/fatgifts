@@ -1,3 +1,4 @@
+import { ArenaController } from './api/arena.controller';
 import { Global, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { PrismaModule } from './prisma/prisma.module';
@@ -66,7 +67,7 @@ import { WelcomeService } from './bot/welcome.service';
 @Global()
 @Module({
   imports: [PrismaModule],
-  controllers: [HealthController, WebhookController, AuthController, GameController, PublicController, AdminAuthController, AdminCoreController, AdminGameController, AdminOpsController, AdminGiveawaysController, GiveawaysController, GiftShopController, AdminGiftShopController, AdminIpController],
+  controllers: [ArenaController, HealthController, WebhookController, AuthController, GameController, PublicController, AdminAuthController, AdminCoreController, AdminGameController, AdminOpsController, AdminGiveawaysController, GiveawaysController, GiftShopController, AdminGiftShopController, AdminIpController],
   providers: [
     LifecycleService, KvService, EventsService, AuditService, SettingsService, TelegramService, CampaignsService, PlayerService,
     WheelService, SpinService, InventoryService, ReferralsService, TasksService, FeedService, CaptchaService, ChannelsService,

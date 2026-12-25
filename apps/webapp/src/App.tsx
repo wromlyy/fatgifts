@@ -1,3 +1,4 @@
+import { ArenaScreen } from './screens/ArenaScreen';
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { WarningCircle } from '@phosphor-icons/react';
@@ -14,7 +15,7 @@ import { login, ApiError } from './lib/api';
 import { queryClient, setMe, useGiveaways, useMe, useTasks } from './hooks';
 import { errorText, useApp } from './store';
 
-const SCREENS = { wheel: WheelScreen, giveaways: GiveawaysScreen, tasks: TasksScreen, friends: FriendsScreen, inventory: InventoryScreen, profile: ProfileScreen } as const;
+const SCREENS = { games: ArenaScreen, wheel: WheelScreen, giveaways: GiveawaysScreen, tasks: TasksScreen, friends: FriendsScreen, inventory: InventoryScreen, profile: ProfileScreen } as const;
 
 type Boot = { state: 'loading' } | { state: 'ready' } | { state: 'error'; message: string; banned?: boolean };
 
