@@ -77,6 +77,9 @@ openssl rand -hex 32        # -> SESSION_ENCRYPTION_KEY (ровно 64 hex-си�
   ```
   Ожидается `url` = ваш домен + `/bot/webhook`, `pending_update_count` близко к 0, без `last_error_message`.
 - Запросы без заголовка `X-Telegram-Bot-Api-Secret-Token` отклоняются с 401.
+- Webhook сверяется раз в 30 секунд и при сбое ставится заново. Если Telegram не может достучаться до домена, в логах будет `switching to getUpdates`, и бот продолжит отвечать без webhook до перезапуска.
+- `GET /health` → `"bot": { "ready": true, "updates": "webhook" }`. `updates: "polling"` — бот работает, но домен недоступен из Telegram: проверьте `WEBAPP_URL`, HTTPS и порт. `ready: false` — нет связи с api.telegram.org или неверный `BOT_TOKEN`; причина — в логах и в админке → «Система».
+- С одним `BOT_TOKEN` должна работать только одна копия: вторая будет перехватывать webhook (в логах `webhook was changed outside this app`).
 
 ## 6. BotFather
 

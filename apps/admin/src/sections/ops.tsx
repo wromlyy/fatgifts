@@ -85,7 +85,7 @@ export function Gift() {
       <div className="grid-stats">
         <Stat label="Статус" value={<StatusBadge status={data.connected ? 'CONNECTED' : data.status} />} sub={data.lastError} />
         <Stat label="Аккаунт" value={data.username ? `@${data.username}` : '—'} sub={data.phone} />
-        <Stat label="Баланс Stars" value={data.starsBalance} sub={`обновлён ${dt(data.balanceAt)}`} />
+        <Stat label="Баланс Stars" value={data.balanceAt ? data.starsBalance : '—'} sub={data.balanceAt ? `обновлён ${dt(data.balanceAt)}` : 'ещё не получен из Telegram'} />
         <Stat label="Очередь" value={data.queue.paused ? 'пауза' : data.rules.killSwitch ? 'остановлена' : 'работает'} sub={`ожидают ${data.queue.pending}, ручных ${data.queue.manual}`} />
         <Stat label="Отправлено сегодня" value={data.queue.sentToday} sub={`ошибок ${data.queue.failedToday}`} />
       </div>
@@ -353,7 +353,7 @@ export function System() {
         <Stat label="Память" value={`${data.memoryMb} МБ`} />
         <Stat label="База данных" value={ok(data.database.ok)} sub={data.database.provider} />
         <Stat label="Кеш / очереди" value={data.kv === 'redis' ? 'Redis' : 'in-memory'} />
-        <Stat label="Бот" value={ok(data.bot.enabled)} sub={data.bot.username ? `@${data.bot.username}` : ''} />
+        <Stat label="Бот" value={ok(data.bot.ready && data.bot.updates !== 'off' && !data.bot.error)} sub={data.bot.error ?? [data.bot.username ? `@${data.bot.username}` : '', data.bot.updates].filter(Boolean).join(' · ')} />
         <Stat label="Юзербот" value={ok(data.giftAccount.connected)} sub={data.giftAccount.configured ? 'настроен' : 'не настроен'} />
         <Stat label="S3" value={ok(data.features.s3)} />
         <Stat label="Turnstile" value={ok(data.features.turnstile)} />

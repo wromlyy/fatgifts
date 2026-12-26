@@ -9,6 +9,10 @@ import { mountStatic } from './static';
 import { BackupService } from './system/backup.service';
 import { PrismaService } from './prisma/prisma.service';
 import express from 'express';
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
+
+// Node даёт на подключение к каждому адресу 250 мс; до api.telegram.org с хостинга бывает дольше, и запрос падал с ETIMEDOUT.
+setDefaultAutoSelectFamilyAttemptTimeout(3000);
 
 async function bootstrap() {
   const env = loadEnv();

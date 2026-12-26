@@ -554,7 +554,7 @@ export class AdminOpsController {
   @Get('bot-info')
   @RequirePerm('dashboard.view')
   botInfo() {
-    const info = this.telegram.bot?.botInfo as { username?: string; supports_inline_queries?: boolean } | undefined;
+    const info = (this.telegram.isReady ? this.telegram.bot?.botInfo : undefined) as { username?: string; supports_inline_queries?: boolean } | undefined;
     return { enabled: this.telegram.enabled, username: info?.username ?? this.telegram.username ?? null, inline: Boolean(info?.supports_inline_queries) };
   }
 
@@ -680,7 +680,7 @@ export class AdminOpsController {
       features: features(env),
       kv: this.kv.mode,
       database: { ok: dbOk, provider: this.prisma.isSqlite ? 'sqlite' : 'postgresql' },
-      bot: { enabled: this.telegram.enabled, username: this.telegram.username },
+      bot: { enabled: this.telegram.enabled, username: this.telegram.username, ...this.bot.status },
       giftAccount: { configured: this.account.configured, connected: this.account.connected },
       giftQueue: await this.queue.stats(),
       broadcasts: await this.prisma.broadcast.count({ where: { status: 'RUNNING' } }),

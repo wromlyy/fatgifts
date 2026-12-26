@@ -4,12 +4,14 @@ import { access, constants } from 'node:fs/promises';
 import { PrismaService } from '../prisma/prisma.service';
 import { LifecycleService } from '../common/lifecycle.service';
 import { features, loadEnv } from '../config/env';
+import { BotService } from '../bot/bot.service';
 
 @Controller()
 export class HealthController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly lifecycle: LifecycleService,
+    private readonly bot: BotService,
   ) {}
 
   /** Liveness + readiness. 200 — всё ок, 503 — БД недоступна или идёт остановка. */
@@ -40,11 +42,14 @@ export class HealthController {
     const healthy = !this.lifecycle.isShuttingDown && checks.database === 'ok' && checks.dataVolume !== 'fail';
     if (!healthy) res.status(503);
 
+    // Состояние бота на код ответа не влияет: перезапуск контейнера связь с Telegram не чинит. Текст ошибки — в админке.
+    const { ready, updates, lastUpdateAt } = this.bot.status;
     return {
       status: healthy ? 'ok' : this.lifecycle.isShuttingDown ? 'shutting_down' : 'degraded',
       uptimeSec: Math.round(process.uptime()),
       startedAt: this.lifecycle.startedAt.toISOString(),
       checks,
+      bot: { ready, updates, lastUpdateAt },
       features: features(env),
     };
   }

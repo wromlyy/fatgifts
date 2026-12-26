@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown, ServiceUnavailableException } from '@nestjs/common';
 import { InlineKeyboard, InputFile, type Context } from 'grammy';
 import type { User } from '@prisma/client';
 import { TelegramService } from '../telegram/telegram.service';
@@ -11,7 +11,7 @@ import { ChannelsService } from '../channels/channels.service';
 import { SettingsService } from '../settings/settings.service';
 import { KvService } from '../common/kv.service';
 import { AppError } from '../common/errors';
-import { fill, formatWait } from '../common/util';
+import { fill, formatWait, sleep } from '../common/util';
 import { resolveAdmin } from '../admin/admin-auth';
 import { ChatsService } from '../channels/chats.service';
 import { EmojiService } from '../system/emoji.service';
@@ -19,6 +19,8 @@ import { BroadcastService } from './broadcast.service';
 import { MessagingService } from '../system/messaging.service';
 import { AdminBotService } from './admin-bot.service';
 import { WelcomeService } from './welcome.service';
+import { BotUpdates } from './bot-updates';
+import { LifecycleService } from '../common/lifecycle.service';
 
 const BOT_CAPTCHA_KEY = (userId: string) => `capbot:${userId}`;
 
@@ -27,12 +29,10 @@ const BOT_CAPTCHA_KEY = (userId: string) => `capbot:${userId}`;
  * кнопка web_app в сообщении и персональная кнопка меню чата (setChatMenuButton)
  * появляются лишь после успеха. Сервер дополнительно проверяет капчу в API.
  */
-/** Одни и те же типы апдейтов для webhook и polling. */
-export const ALLOWED_UPDATES = ['message', 'callback_query', 'pre_checkout_query', 'chat_member', 'my_chat_member', 'inline_query', 'chosen_inline_result'] as const;
-
 @Injectable()
 export class BotService implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(BotService.name);
+  private readonly updates: BotUpdates;
 
   constructor(
     private readonly telegram: TelegramService,
@@ -49,74 +49,82 @@ export class BotService implements OnApplicationBootstrap, OnApplicationShutdown
     private readonly adminBot: AdminBotService,
     private readonly messaging: MessagingService,
     private readonly welcomeSvc: WelcomeService,
-  ) {}
+    private readonly lifecycle: LifecycleService,
+  ) {
+    this.updates = new BotUpdates(telegram, this.logger, (u) => this.process(u));
+  }
 
-  async onApplicationBootstrap() {
-    const bot = this.telegram.bot;
-    if (!bot) return;
+  onApplicationBootstrap() {
+    if (!this.telegram.bot) {
+      this.updates.mode = 'off';
+      return;
+    }
     this.register();
-    if (this.telegram.env.BOT_MODE === 'polling') await this.startPolling();
-    else await this.setupWebhook();
+    // В фоне: связь с Telegram не должна задерживать запуск HTTP-сервера.
+    const target = this.updatesTarget();
+    if (target) void this.updates.run(target).catch((err) => this.logger.error({ msg: 'bot updates stopped', error: String(err) }));
+    void this.setupCommands();
+  }
+
+  private updatesTarget(): 'polling' | { url: string; secret: string } | null {
+    const env = this.telegram.env;
+    const https = env.WEBAPP_URL?.startsWith('https://');
+    if (env.BOT_MODE === 'polling') {
+      if (!https) this.logger.warn({ msg: 'polling mode without https WEBAPP_URL: Mini App and web admin are unavailable in Telegram; admin bot (/admin) works. Set TUNNEL=1 in scripts/colab/start.sh for a cloudflared https URL' });
+      return 'polling';
+    }
+    if (!env.WEBHOOK_AUTO_SET || !https || !env.WEBHOOK_SECRET) {
+      this.updates.mode = env.WEBHOOK_AUTO_SET ? 'off' : 'webhook';
+      this.logger.warn({ msg: 'webhook auto-set skipped (needs WEBHOOK_AUTO_SET=true, https WEBAPP_URL and WEBHOOK_SECRET): the bot stays silent unless the webhook is set manually' });
+      return null;
+    }
+    return { url: `${env.WEBAPP_URL!.replace(/\/$/, '')}/bot/webhook`, secret: env.WEBHOOK_SECRET };
   }
 
   /** Меню команд: общее и отдельное для админов (с /admin). */
   private async setupCommands() {
-    await this.telegram.raw.setMyCommands({ commands: [{ command: 'start', description: 'Начать' }] });
-    for (const a of await this.prisma.adminUser.findMany({ where: { enabled: true } })) {
-      await this.telegram.raw.setMyCommands({ commands: [{ command: 'admin', description: 'Админ-панель' }, { command: 'start', description: 'Начать' }, { command: 'cancel', description: 'Отменить действие' }], scope: { type: 'chat', chat_id: Number(a.telegramId) } }).catch(() => undefined);
+    await this.telegram.whenReady();
+    const set = (params: Parameters<TelegramService['raw']['setMyCommands']>[0]) =>
+      this.telegram.raw.setMyCommands(params).catch((err) => this.logger.warn({ msg: 'setMyCommands failed', scope: params.scope, error: TelegramService.describe(err).description }));
+    const start = { command: 'start', description: 'Начать' };
+    await set({ commands: [start] });
+    const admins = await this.prisma.adminUser.findMany({ where: { enabled: true } }).catch(() => []);
+    // Админ, ещё не писавший боту, даёт «chat not found» — остальным это мешать не должно.
+    for (const a of admins) {
+      await set({ commands: [{ command: 'admin', description: 'Админ-панель' }, start, { command: 'cancel', description: 'Отменить действие' }], scope: { type: 'chat', chat_id: Number(a.telegramId) } });
     }
-  }
-
-  /**
-   * Режим polling (Google Colab, локально): без домена и HTTPS. Webhook обязательно снимается,
-   * иначе Telegram не отдаёт апдейты через getUpdates. bot.start не ждём — он работает, пока жив процесс.
-   */
-  private async startPolling() {
-    const bot = this.telegram.bot!;
-    const env = this.telegram.env;
-    if (!env.WEBAPP_URL?.startsWith('https://')) {
-      this.logger.warn({ msg: 'polling mode without https WEBAPP_URL: Mini App and web admin are unavailable in Telegram; admin bot (/admin) works. Set TUNNEL=1 in scripts/colab/start.sh for a cloudflared https URL' });
-    }
-    try {
-      await this.telegram.raw.deleteWebhook({ drop_pending_updates: false });
-      await this.setupCommands().catch((err) => this.logger.warn({ msg: 'setMyCommands failed', error: String(err) }));
-    } catch (err) {
-      this.logger.error({ msg: 'deleteWebhook failed (check BOT_TOKEN)', error: TelegramService.describe(err).description });
-      return;
-    }
-    bot
-      .start({ allowed_updates: ALLOWED_UPDATES as never, onStart: (me) => this.logger.log({ msg: 'polling started', username: me.username }) })
-      .catch((err) => this.logger.error({ msg: 'polling stopped with error', error: TelegramService.describe(err).description }));
   }
 
   async onApplicationShutdown() {
-    if (this.telegram.env.BOT_MODE === 'polling' && this.telegram.bot?.isRunning()) await this.telegram.bot.stop().catch(() => undefined);
+    await this.updates.stop();
   }
 
-  private async setupWebhook() {
-    const env = this.telegram.env;
-    if (!env.WEBHOOK_AUTO_SET || !env.WEBAPP_URL?.startsWith('https://') || !env.WEBHOOK_SECRET) {
-      this.logger.warn({ msg: 'webhook auto-set skipped (needs https WEBAPP_URL and WEBHOOK_SECRET)' });
-      return;
-    }
-    const url = `${env.WEBAPP_URL.replace(/\/$/, '')}/bot/webhook`;
-    try {
-      await this.telegram.raw.setWebhook({
-        url,
-        secret_token: env.WEBHOOK_SECRET,
-        allowed_updates: ALLOWED_UPDATES as never,
-        max_connections: 40,
-      });
-      await this.setupCommands();
-      this.logger.log({ msg: 'webhook set', url });
-    } catch (err) {
-      this.logger.error({ msg: 'setWebhook failed', error: TelegramService.describe(err).description });
-    }
+  /** Состояние для /health и админки. */
+  get status() {
+    const { mode, lastError, lastUpdateAt } = this.updates;
+    return { ready: this.telegram.isReady, updates: mode, lastUpdateAt: lastUpdateAt ? new Date(lastUpdateAt).toISOString() : null, error: this.telegram.initError ?? lastError };
   }
 
+  /** Апдейт из webhook. */
   async handleUpdate(update: unknown) {
     if (!this.telegram.bot) return;
-    await this.telegram.bot.handleUpdate(update as never);
+    // Бот ещё не подключился: 503 — Telegram пришлёт апдейт снова. Ответ 200 потерял бы его.
+    if (!this.telegram.isReady) throw new ServiceUnavailableException();
+    this.updates.received();
+    // Telegram держит не больше 40 запросов: медленные обработчики не должны занять их все и остановить бота.
+    await Promise.race([this.lifecycle.track(this.process(update)), sleep(10_000)]);
+  }
+
+  /** Обработать апдейт. Ошибки остаются в логах: повторная доставка того же апдейта их не исправит. */
+  private async process(update: unknown): Promise<void> {
+    try {
+      await this.telegram.bot!.handleUpdate(update as never);
+    } catch (err) {
+      const msg = String((err as Error)?.message ?? err);
+      // chat not found / blocked — штатная ситуация (пользователь закрыл диалог), не error.
+      if (/chat not found|bot was blocked|user is deactivated|peer_id_invalid/i.test(msg)) this.logger.warn({ msg: 'update skipped: chat unavailable', error: msg });
+      else this.logger.error({ msg: 'update failed', error: msg });
+    }
   }
 
   private register() {
@@ -213,15 +221,6 @@ export class BotService implements OnApplicationBootstrap, OnApplicationShutdown
       if (token) return this.checkAnswer(ctx, user, token, ctx.message.text);
       if (!user.captchaPassedAt) return this.sendCaptcha(ctx, user);
       await this.welcomeSvc.send(ctx.chat.id, user);
-    });
-
-    bot.catch((err) => {
-      const msg = String(err.error instanceof Error ? err.error.message : err.error);
-      if (/chat not found|bot was blocked|user is deactivated|peer_id_invalid/i.test(msg)) {
-        this.logger.warn({ msg: 'bot handler skipped: chat unavailable', error: msg });
-      } else {
-        this.logger.error({ msg: 'bot handler error', error: msg });
-      }
     });
   }
 

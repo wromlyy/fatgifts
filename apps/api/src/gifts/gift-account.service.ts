@@ -43,6 +43,27 @@ export function normalizeMtError(err: unknown): MtError {
   return { code: m ? m[1] : 'UNKNOWN', message: raw };
 }
 
+/** GramJS не ограничивает ожидание ответа: без предела зависший запрос навсегда блокирует подключение. Отправку подарков так не прерывать. */
+export async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('TIMEOUT: Telegram не ответил')), ms);
+  });
+  try {
+    return await Promise.race([work, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Закрыть клиент насовсем. Одного disconnect() мало: фоновый цикл GramJS продолжает пинговать закрытое
+ * соединение и до перезапуска пишет в лог TIMEOUT. Его останавливает только destroy().
+ */
+export async function closeClient(client: TelegramClient) {
+  await withTimeout(client.destroy(), 10_000).catch(() => undefined);
+}
+
 const DEAD_SESSION = new Set(['AUTH_KEY_UNREGISTERED', 'SESSION_REVOKED', 'AUTH_KEY_DUPLICATED', 'USER_DEACTIVATED', 'USER_DEACTIVATED_BAN', 'SESSION_EXPIRED']);
 
 /**
@@ -144,19 +165,14 @@ export class GiftAccountService implements OnModuleInit, OnApplicationShutdown {
     this.stopped = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     await this.disconnectClient();
-    if (this.pendingAuth) await this.pendingAuth.client.disconnect().catch(() => undefined);
+    if (this.pendingAuth) await closeClient(this.pendingAuth.client);
   }
 
   private async disconnectClient() {
     if (!this.client) return;
     const c = this.client;
     this.client = null;
-    try {
-      await c.disconnect();
-      await c.destroy();
-    } catch {
-      /* ignore */
-    }
+    await closeClient(c);
   }
 
   async record(): Promise<GiftAccountSession> {
@@ -165,7 +181,7 @@ export class GiftAccountService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private newClient(session = '', creds = this.requireCreds()) {
-    return new TelegramClient(new StringSession(session), creds.apiId, creds.apiHash, {
+    const client = new TelegramClient(new StringSession(session), creds.apiId, creds.apiHash, {
       connectionRetries: 5,
       retryDelay: 2000,
       autoReconnect: true,
@@ -173,6 +189,16 @@ export class GiftAccountService implements OnModuleInit, OnApplicationShutdown {
       deviceModel: 'FortuneWheel Gifts',
       appVersion: '1.0',
     });
+    // Свои логи gramJS пишет в консоль — выключаем, чтобы не утекали детали сессии. Обрывы связи он чинит сам.
+    client.setLogLevel('none' as never);
+    client.onError = async (err) => this.logger.warn({ msg: 'gift account connection issue, reconnecting', error: normalizeMtError(err).message });
+    return client;
+  }
+
+  private async openClient(client: TelegramClient): Promise<Api.User> {
+    // connect() при неудаче не бросает ошибку, а возвращает false.
+    if (!(await withTimeout(client.connect(), 90_000))) throw new Error('CONNECT_FAILED: нет связи с серверами Telegram');
+    return (await withTimeout(client.getMe(), 30_000)) as Api.User;
   }
 
   async connect(): Promise<void> {
@@ -192,11 +218,8 @@ export class GiftAccountService implements OnModuleInit, OnApplicationShutdown {
       }
       await this.disconnectClient();
       const client = this.newClient(session);
-      // gramJS пишет свои логи в консоль — приглушаем, чтобы не утекали детали сессии.
-      client.setLogLevel('error' as never);
       try {
-        await client.connect();
-        const me = (await client.getMe()) as Api.User;
+        const me = await this.openClient(client);
         this.client = client;
         client.addEventHandler((e: NewMessageEvent) => this.onIncoming(e), new NewMessage({ incoming: true }));
         await this.prisma.giftAccountSession.update({
@@ -204,10 +227,10 @@ export class GiftAccountService implements OnModuleInit, OnApplicationShutdown {
           data: { status: 'CONNECTED', telegramUserId: me.id.toString(), username: me.username ?? null, connectedAt: new Date(), lastError: null },
         });
         this.logger.log({ msg: 'gift account connected', username: me.username });
-        await this.refreshBalance().catch(() => undefined);
+        await this.refreshBalance().catch((err) => this.logger.warn({ msg: 'stars balance refresh failed', error: normalizeMtError(err).message }));
       } catch (err) {
         const e = normalizeMtError(err);
-        await client.disconnect().catch(() => undefined);
+        await closeClient(client);
         await this.fail(rec.id, `${e.code}: ${e.message}`, DEAD_SESSION.has(e.code));
         if (!DEAD_SESSION.has(e.code)) this.scheduleReconnect();
       }
@@ -268,16 +291,15 @@ export class GiftAccountService implements OnModuleInit, OnApplicationShutdown {
    */
   async startLogin(phone: string, api?: { apiId: number; apiHash: string }) {
     if (!api && !this.configured) throw new Error('Укажите API ID и API hash (my.telegram.org → API development tools)');
-    if (this.pendingAuth) await this.pendingAuth.client.disconnect().catch(() => undefined);
+    if (this.pendingAuth) await closeClient(this.pendingAuth.client);
     const creds = api ? { ...api, source: 'admin' as const } : this.requireCreds();
     const client = this.newClient('', creds);
-    client.setLogLevel('error' as never);
-    await client.connect();
     let res: { phoneCodeHash: string; isCodeViaApp: boolean };
     try {
+      if (!(await withTimeout(client.connect(), 90_000))) throw new Error('CONNECT_FAILED: нет связи с Telegram');
       res = await client.sendCode({ apiId: creds.apiId, apiHash: creds.apiHash }, phone);
     } catch (err) {
-      await client.disconnect().catch(() => undefined);
+      await closeClient(client);
       const e = normalizeMtError(err);
       const msg: Record<string, string> = {
         API_ID_INVALID: 'Неверный API ID или API hash — проверьте на my.telegram.org',
@@ -336,7 +358,7 @@ export class GiftAccountService implements OnModuleInit, OnApplicationShutdown {
   private async finishLogin(client: TelegramClient) {
     const session = (client.session as StringSession).save();
     const creds = this.pendingAuth?.creds ?? this.requireCreds();
-    await client.disconnect().catch(() => undefined);
+    await closeClient(client);
     this.pendingAuth = null;
     const rec = await this.record();
     // Сессия привязана к API ID, с которым вошли: сохраняем их вместе.
@@ -365,17 +387,15 @@ export class GiftAccountService implements OnModuleInit, OnApplicationShutdown {
     const session = await toStringSession(parsed);
 
     if (this.pendingAuth) {
-      await this.pendingAuth.client.disconnect().catch(() => undefined);
+      await closeClient(this.pendingAuth.client);
       this.pendingAuth = null;
     }
     await this.disconnectClient();
 
     const probe = this.newClient(session);
-    probe.setLogLevel('error' as never);
     let me: Api.User;
     try {
-      await probe.connect();
-      me = (await probe.getMe()) as Api.User;
+      me = await this.openClient(probe);
     } catch (err) {
       const e = normalizeMtError(err);
       // Текущую рабочую сессию (если была) поднимаем обратно.
@@ -388,8 +408,7 @@ export class GiftAccountService implements OnModuleInit, OnApplicationShutdown {
       }
       throw new SessionFileError(`Не удалось войти по сессии из файла: ${e.code}`);
     } finally {
-      await probe.disconnect().catch(() => undefined);
-      await probe.destroy().catch(() => undefined);
+      await closeClient(probe);
     }
 
     if (me.bot) {
@@ -467,7 +486,7 @@ export class GiftAccountService implements OnModuleInit, OnApplicationShutdown {
 
   /** Отмена начатого входа (код не пришёл, ошибся номером). */
   async cancelLogin() {
-    if (this.pendingAuth) await this.pendingAuth.client.disconnect().catch(() => undefined);
+    if (this.pendingAuth) await closeClient(this.pendingAuth.client);
     this.pendingAuth = null;
     const rec = await this.record();
     if (rec.status === 'AUTH_CODE' || rec.status === 'AUTH_PASSWORD') await this.prisma.giftAccountSession.update({ where: { id: rec.id }, data: { status: rec.sessionEnc ? 'DISCONNECTED' : 'DISCONNECTED' } });
@@ -493,7 +512,7 @@ export class GiftAccountService implements OnModuleInit, OnApplicationShutdown {
 
   async refreshBalance(): Promise<number> {
     const client = this.requireClient();
-    const status = await client.invoke(new Api.payments.GetStarsStatus({ peer: new Api.InputPeerSelf() }));
+    const status = await withTimeout(client.invoke(new Api.payments.GetStarsStatus({ peer: new Api.InputPeerSelf() })), 30_000);
     const balance = GiftAccountService.starsToNumber(status.balance);
     const rec = await this.record();
     await this.prisma.giftAccountSession.update({ where: { id: rec.id }, data: { starsBalance: balance, balanceAt: new Date() } });
@@ -503,7 +522,7 @@ export class GiftAccountService implements OnModuleInit, OnApplicationShutdown {
   async catalog(force = false): Promise<CatalogGift[]> {
     if (!force && this.catalogCache && Date.now() - this.catalogCache.at < 10 * 60_000) return this.catalogCache.gifts;
     const client = this.requireClient();
-    const res = await client.invoke(new Api.payments.GetStarGifts({ hash: 0 }));
+    const res = await withTimeout(client.invoke(new Api.payments.GetStarGifts({ hash: 0 })), 30_000);
     if (!(res instanceof Api.payments.StarGifts)) return this.catalogCache?.gifts ?? [];
     const gifts: CatalogGift[] = res.gifts
       .filter((g): g is Api.StarGift => g instanceof Api.StarGift)

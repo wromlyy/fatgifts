@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { Bot, GrammyError, HttpError, InlineKeyboard } from 'grammy';
 import { sleep } from '../common/util';
 import { loadEnv } from '../config/env';
@@ -9,14 +9,32 @@ import { loadEnv } from '../config/env';
  * Вызовы методов Bot API идут через bot.api.raw с объектами параметров,
  * чтобы не зависеть от позиционных сигнатур между версиями grammY.
  */
+/** Методы, которые законно идут долго: загрузка файлов и ожидание апдейтов. */
+const SLOW_METHODS = /^(getUpdates|setWebhook|send(Photo|Document|Video|Animation|MediaGroup|Audio|Voice|Sticker)|editMessageMedia)$/;
+const CALL_TIMEOUT_MS = 20_000;
+
 @Injectable()
-export class TelegramService implements OnModuleInit {
+export class TelegramService implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger(TelegramService.name);
   readonly env = loadEnv();
-  readonly bot: Bot | null = this.env.BOT_TOKEN ? new Bot(this.env.BOT_TOKEN, { client: { timeoutSeconds: 60 } }) : null;
+  readonly bot: Bot | null = this.env.BOT_TOKEN ? new Bot(this.env.BOT_TOKEN, { client: { timeoutSeconds: 300 } }) : null;
   username: string | undefined = this.env.BOT_USERNAME;
 
+  /** Почему бот ещё не готов (для админки и логов). */
+  initError: string | null = null;
+  private ready: Promise<void> | null = null;
+  private stopped = false;
+
   constructor() {
+    this.bot?.api.config.use(async (prev, method, payload, signal) => {
+      // Зависший вызов не должен минутами держать обработку апдейтов.
+      const limit = SLOW_METHODS.test(method) ? undefined : AbortSignal.timeout(CALL_TIMEOUT_MS);
+      const given = signal as unknown as AbortSignal | undefined;
+      const res = await prev(method, payload, (limit && given ? AbortSignal.any([limit, given]) : (limit ?? given)) as typeof signal);
+      // После простоя приходят старые нажатия: «часики» закрыть уже нельзя, но саму кнопку обработать нужно.
+      if (!res.ok && method === 'answerCallbackQuery' && /query is too old|query ID is invalid/i.test(res.description)) return { ok: true, result: true as never };
+      return res;
+    });
     // Наплыв /start упирается в лимит Telegram (около 30 сообщений в секунду): короткую паузу выдерживаем и повторяем,
     // иначе игрок не получил бы капчу. Долгую (рассылки) обрабатывает вызывающий код.
     this.bot?.api.config.use(async (prev, method, payload, signal) => {
@@ -34,12 +52,37 @@ export class TelegramService implements OnModuleInit {
       this.logger.warn({ msg: 'BOT_TOKEN not set: bot features disabled' });
       return;
     }
-    try {
-      await this.bot.init();
-      this.username = this.bot.botInfo.username;
-      this.logger.log({ msg: 'bot initialised', username: this.username });
-    } catch (err) {
-      this.logger.error({ msg: 'bot init failed', error: String(err) });
+    // Telegram бывает недоступен при старте. Ждём недолго, дальше подключаемся в фоне: HTTP-сервер обязан подняться.
+    await Promise.race([this.whenReady(), sleep(5000)]);
+  }
+
+  onApplicationShutdown() {
+    this.stopped = true;
+  }
+
+  /** Дождаться, пока Telegram ответит на getMe. Без этого бот не может обработать ни одного апдейта. */
+  whenReady(): Promise<void> {
+    return (this.ready ??= this.connect());
+  }
+
+  get isReady() {
+    return Boolean(this.bot?.isInited());
+  }
+
+  private async connect() {
+    const bot = this.bot;
+    for (let attempt = 0; bot && !bot.isInited() && !this.stopped; attempt++) {
+      try {
+        bot.botInfo = await bot.api.getMe();
+        this.username = bot.botInfo.username;
+        this.initError = null;
+        this.logger.log({ msg: 'bot initialised', username: this.username });
+      } catch (err) {
+        const e = TelegramService.describe(err);
+        this.initError = e.code === 401 || e.code === 404 ? 'Telegram не принял BOT_TOKEN — проверьте токен' : `Нет связи с api.telegram.org: ${e.description}`;
+        this.logger.error({ msg: 'bot init failed, will retry', attempt: attempt + 1, code: e.code, error: e.description });
+        await sleep(Math.min(30_000, 1000 * 2 ** attempt));
+      }
     }
   }
 
