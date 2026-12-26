@@ -13,6 +13,7 @@ import { TopupSheet } from './screens/TopupSheet';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { CaptchaModal, ChannelGateSheet } from './screens/Guards';
 import { login, ApiError } from './lib/api';
+import { askWriteAccess } from './lib/tg';
 import { queryClient, setMe, useGiveaways, useMe, useTasks } from './hooks';
 import { errorText, useApp } from './store';
 
@@ -44,6 +45,11 @@ export function App() {
   useEffect(() => {
     void start();
   }, []);
+
+  // При входе просим разрешение присылать сообщения от бота.
+  useEffect(() => {
+    if (ready) askWriteAccess();
+  }, [ready]);
 
   // Вернулись в приложение (после оплаты, чата, канала) — сразу обновить баланс и инвентарь.
   useEffect(() => {
