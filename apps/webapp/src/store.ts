@@ -5,6 +5,9 @@ import { tg } from './lib/tg';
 
 export type Tab = 'games' | 'wheel' | 'giveaways' | 'tasks' | 'friends' | 'inventory' | 'profile';
 
+/** Открытая игра на вкладке «Игры»; null — лобби с баннерами. */
+export type Game = 'road' | 'arena';
+
 interface Toast {
   id: number;
   text: string;
@@ -17,6 +20,9 @@ interface AppState {
   /** Открытый розыгрыш (карточка поверх вкладки «Розыгрыши»). */
   giveawayId: string | null;
   openGiveaway(id: string | null): void;
+
+  game: Game | null;
+  openGame(g: Game | null): void;
 
   captcha: { reason: string; resolve(ok: boolean): void } | null;
   requestCaptcha(reason: string): Promise<boolean>;
@@ -53,9 +59,12 @@ const initial = (() => {
 
 export const useApp = create<AppState>((set, get) => ({
   tab: initial.tab,
-  setTab: (tab) => set({ tab, giveawayId: null }),
+  setTab: (tab) => set({ tab, giveawayId: null, game: null }),
   giveawayId: initial.gw,
   openGiveaway: (giveawayId) => set({ giveawayId, ...(giveawayId ? { tab: 'giveaways' as Tab } : {}) }),
+
+  game: null,
+  openGame: (game) => set({ game }),
 
   captcha: null,
   requestCaptcha: (reason) =>

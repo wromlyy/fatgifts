@@ -1,4 +1,4 @@
-import { ArenaScreen } from './screens/ArenaScreen';
+import { GamesScreen } from './screens/GamesScreen';
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { WarningCircle } from '@phosphor-icons/react';
@@ -15,7 +15,7 @@ import { login, ApiError } from './lib/api';
 import { queryClient, setMe, useGiveaways, useMe, useTasks } from './hooks';
 import { errorText, useApp } from './store';
 
-const SCREENS = { games: ArenaScreen, wheel: WheelScreen, giveaways: GiveawaysScreen, tasks: TasksScreen, friends: FriendsScreen, inventory: InventoryScreen, profile: ProfileScreen } as const;
+const SCREENS = { games: GamesScreen, wheel: WheelScreen, giveaways: GiveawaysScreen, tasks: TasksScreen, friends: FriendsScreen, inventory: InventoryScreen, profile: ProfileScreen } as const;
 
 type Boot = { state: 'loading' } | { state: 'ready' } | { state: 'error'; message: string; banned?: boolean };
 
@@ -23,6 +23,7 @@ export function App() {
   const [boot, setBoot] = useState<Boot>({ state: 'loading' });
   const tab = useApp((s) => s.tab);
   const giveawayId = useApp((s) => s.giveawayId);
+  const game = useApp((s) => s.game);
   const requestCaptcha = useApp((s) => s.requestCaptcha);
   const reduce = useReducedMotion();
   const ready = boot.state === 'ready';
@@ -94,7 +95,7 @@ export function App() {
         ) : (
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={boot.state === 'loading' ? 'loading' : `${tab}:${giveawayId ?? ''}`}
+              key={boot.state === 'loading' ? 'loading' : `${tab}:${giveawayId ?? game ?? ''}`}
               initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }}
               animate={reduce ? { opacity: 1 } : { opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}

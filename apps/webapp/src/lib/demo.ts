@@ -3,7 +3,7 @@
  * Никаких реальных данных и платежей. В интерфейсе показывается метка «Демо».
  * Структуры совпадают с DTO из @fw/shared.
  */
-import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, type ArenaState } from '@fw/shared';
+import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, ROAD_LEVELS, roadMult, roadPayout, roadRisk, type ArenaState, type RoadLevel, type RoadState } from '@fw/shared';
 import type {
   ChannelGateDto,
   FeedItemDto,
@@ -211,6 +211,10 @@ export async function demoFetch<T>(method: string, path: string, body?: unknown)
   switch (route) {
     case 'GET /arena': return out(demoArena());
     case 'POST /arena/bet': return out(demoArena(b));
+    case 'GET /road': return out(roadView());
+    case 'POST /road/start':
+    case 'POST /road/step':
+    case 'POST /road/cash': return out(demoRoad(path, b));
     case 'POST /auth/telegram':
       return out({ token: 'demo', me: me(), deviceHash: null });
     case 'GET /auth/me':
@@ -397,4 +401,28 @@ function demoArena(bet?: Record<string, string>) {
     demoKeys.add(bet.key);
   }
   return structuredClone({ ...arena, now });
+}
+
+const road: Pick<RoadState, 'game' | 'history'> = { game: null, history: [] };
+const roadView = (): RoadState => structuredClone({ ...road, enabled: true, fee: 5, minBet: 10, maxBet: 500, coins: state.coins });
+function demoRoad(path: string, b: Record<string, string>) {
+  const g = road.game;
+  if (path === '/road/start') {
+    const amount = Number(b.amount);
+    if (state.coins < amount || g?.status === 'ACTIVE') throw new ApiError(400, 'VALIDATION', 'Недостаточно звёзд');
+    state.coins -= amount;
+    road.game = { id: b.key, level: b.level as RoadLevel, amount, fee: 5, steps: 0, status: 'ACTIVE', payout: 0, hash: 'демо' };
+    return roadView();
+  }
+  if (!g || g.status !== 'ACTIVE') return roadView();
+  if (path === '/road/step') {
+    if (Math.random() < roadRisk(g.level, g.steps + 1)) g.status = 'LOST';
+    else if (++g.steps === ROAD_LEVELS[g.level].lanes) g.status = 'WON';
+  } else g.status = 'WON';
+  if (g.status === 'ACTIVE') return roadView();
+  const mult = g.status === 'WON' ? roadMult(g.level, g.steps, g.fee) : 0;
+  g.payout = roadPayout(g.amount, mult);
+  state.coins += g.payout;
+  road.history = [{ id: g.id, level: g.level, amount: g.amount, mult, payout: g.payout }, ...road.history].slice(0, 20);
+  return roadView();
 }

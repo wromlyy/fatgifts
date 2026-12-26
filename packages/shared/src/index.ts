@@ -16,3 +16,4 @@ export const STARS_CURRENCY = 'XTR' as const;
 
 export * from './giveaway-link.js';
 export * from './arena.js';
+export * from './road.js';

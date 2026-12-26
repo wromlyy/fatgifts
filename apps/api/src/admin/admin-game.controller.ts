@@ -456,6 +456,11 @@ export class AdminGameController {
       clean[k] = v;
     }
     if (s === 'arena' && typeof clean.feePercent === 'number' && clean.feePercent > 100) throw Errors.validation('Комиссия не выше 100%');
+    if (s === 'road') {
+      const road = { ...(await this.settings.get('road')), ...clean };
+      if (road.feePercent > 50) throw Errors.validation('Комиссия «Дороги» не выше 50%');
+      if (!Number.isInteger(road.minBet) || !Number.isInteger(road.maxBet) || road.minBet < 1 || road.maxBet < road.minBet || road.maxBet > 1_000_000) throw Errors.validation('Ставки «Дороги»: целые числа, минимум от 1, максимум не меньше минимума и не больше 1 000 000');
+    }
     if (s === 'chance' && typeof clean.capPpm === 'number' && clean.capPpm > 500_000) throw Errors.validation('Потолок шанса не выше 50%');
     if (s === 'withdrawal' && typeof clean.contactUsername === 'string' && clean.contactUsername && !/^@?[A-Za-z0-9_]{4,32}$/.test(clean.contactUsername)) throw Errors.validation('Контакт для вывода: @username');
     if (s === 'welcome') {
