@@ -157,7 +157,7 @@ export function InventoryScreen() {
           </button>
         ))}
       </div>
-      {inv.data && inv.data.items.length > 0 && <p className="foot-note">Нажмите на подарок, чтобы отправить его себе в Telegram или обменять на звёзды.</p>}
+      {inv.data && inv.data.items.length > 0 && <p className="foot-note">Нажмите на подарок, чтобы отправить его себе в Telegram (если вывод включён) или обменять на звёзды.</p>}
 
       <div className="sec-hd"><h2>Магазин</h2></div>
       <div className="gifts">
@@ -191,7 +191,7 @@ export function InventoryScreen() {
           <div className="text-center">
             <PrizeImage prize={picked.prize} size={120} glow className="mx-auto" />
               {picked.prize.nft && <NftAttrs nft={picked.prize.nft} className="mt-3" />}
-            <p className="mt-3 text-[14px] text-muted">Подарок придёт в Telegram после обработки заявки. Проверьте, что в настройках приватности разрешены подарки.</p>
+            <p className="mt-3 text-[14px] text-muted">{picked.prize.withdrawable ? 'Подарок придёт в Telegram после обработки заявки. Проверьте, что в настройках приватности разрешены подарки.' : 'Вывод этого подарка сейчас выключен.'}</p>
             {me?.ui.contactUsername && picked.prize.withdrawable && <ClaimNote me={me} textKey="withdraw.claim" />}
             <div className="mt-4 grid gap-2">
               {picked.prize.withdrawable && <GlassButton variant="gold" onClick={() => withdraw(picked)}><PaperPlaneTilt size={18} weight="fill" />Отправить себе в Telegram</GlassButton>}

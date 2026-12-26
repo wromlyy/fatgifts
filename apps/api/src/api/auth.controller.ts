@@ -54,7 +54,11 @@ export class AuthController {
     if (reuse > 30) extra.push({ name: 'initdata_reused', points: 15 });
     if (!device) extra.push({ name: 'no_fingerprint', points: 10, device: true });
 
-    const { user: created } = await this.player.ensureUser(data.user, { startParam: data.startParam });
+    const { user: created } = await this.player.ensureUser(data.user, {
+      startParam: data.startParam,
+      // Разрешение уже выдано: игроку можно писать, даже если он не нажимал /start.
+      ...(data.user.allows_write_to_pm ? { chatId: String(data.user.id), viaBot: true } : {}),
+    });
     let user: User = created;
     if (user.status === 'BANNED' && (!user.bannedUntil || user.bannedUntil > new Date())) throw Errors.banned(user.banReason ?? undefined);
 

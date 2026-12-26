@@ -10,7 +10,7 @@ interface HapticFeedback {
 
 interface TgWebApp {
   initData: string;
-  initDataUnsafe: { start_param?: string; user?: { id: number; first_name?: string; username?: string; photo_url?: string } };
+  initDataUnsafe: { start_param?: string; user?: { id: number; first_name?: string; username?: string; photo_url?: string; allows_write_to_pm?: boolean } };
   platform: string;
   version: string;
   colorScheme: 'light' | 'dark';
@@ -27,6 +27,7 @@ interface TgWebApp {
   HapticFeedback?: HapticFeedback;
   BackButton?: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   isVersionAtLeast?(v: string): boolean;
+  requestWriteAccess?(cb?: (granted: boolean) => void): void;
 }
 
 declare global {
@@ -53,6 +54,19 @@ export function initTelegram() {
   const root = document.documentElement;
   for (const [k, v] of Object.entries(tg.themeParams ?? {})) {
     if (v) root.style.setProperty(`--tg-${k.replace(/_/g, '-')}`, v);
+  }
+}
+
+let writeAsked = false;
+/** Системное окно Telegram «Разрешить боту писать вам». Раз за запуск, пока игрок не разрешил. */
+export function askWriteAccess() {
+  if (writeAsked || !isTelegram || !tg?.requestWriteAccess || !tg.isVersionAtLeast?.('6.9')) return;
+  if (tg.initDataUnsafe.user?.allows_write_to_pm) return;
+  writeAsked = true;
+  try {
+    tg.requestWriteAccess();
+  } catch {
+    /* окно не поддерживается клиентом */
   }
 }
 

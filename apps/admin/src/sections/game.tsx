@@ -19,6 +19,7 @@ export function Prizes() {
   const { busy, run } = useAct();
   return (
     <div className="stack">
+      <Withdrawals prizes={data} />
       <Collectibles prizes={data ?? []} />
       <Card title="Призы и подарки" actions={<><Btn onClick={() => setEdit({ ...blank, type: 'REAL', wheels: [], weightPpm: 0, premiumWeightPpm: 0, coinValue: 0, starCost: 0, withdrawable: true, enabled: true })}>+ Подарок в инвентарь</Btn><Btn variant="gold" onClick={() => setEdit({ ...blank })}>Добавить приз</Btn></>}>
         <Table
@@ -54,6 +55,31 @@ export function Prizes() {
         {edit && <PrizeForm prize={edit} busy={busy} onSave={async (p) => { const ok = await run(() => (p.id ? put(`/admin/prizes/${p.id}`, strip(p)) : post('/admin/prizes', strip(p))), 'Приз сохранён', ['/admin/prizes', '/admin/wheel']); if (ok) setEdit(null); }} onDelete={edit.id ? async () => { await run(() => del(`/admin/prizes/${edit.id}`, { confirm: `Удалить приз «${edit.name}»` }), 'Готово', ['/admin/prizes']); setEdit(null); } : undefined} />}
       </Modal>
     </div>
+  );
+}
+
+/** Какие подарки игрок может вывести себе в Telegram — переключатель на каждый. */
+function Withdrawals({ prizes }: { prizes: P[] | undefined }) {
+  const { busy, run } = useAct();
+  const gifts = prizes?.filter((p) => ['REAL', 'VIRTUAL', 'NFT'].includes(p.type));
+  const set = (list: P[], withdrawable: boolean) =>
+    run(() => post('/admin/prizes/withdrawable', { ids: list.map((p) => p.id), withdrawable }), withdrawable ? 'Вывод включён' : 'Вывод выключен', ['/admin/prizes', '/admin/wheel']);
+  const off = gifts?.filter((p) => !p.withdrawable).length ?? 0;
+  return (
+    <Card title="Вывод подарков" actions={<><Btn disabled={busy || !gifts?.length || off === 0} onClick={() => set(gifts!, true)}>Включить все</Btn><Btn variant="danger" disabled={busy || !gifts?.length || off === gifts.length} onClick={() => set(gifts!, false)}>Выключить все</Btn></>}>
+      <p className="muted">Выключенный подарок нельзя вывести в Telegram, даже если он уже лежит в инвентаре. Обменять его на звёзды игрок по-прежнему может. Уже созданные заявки не отменяются.</p>
+      <Table
+        rows={gifts}
+        rowKey={(p) => p.id}
+        empty="Подарков пока нет"
+        columns={[
+          { key: 'i', title: '', render: (p) => <img src={p.imageUrl} alt="" width={36} height={36} style={{ objectFit: 'contain', background: '#12171e', borderRadius: 10 }} /> },
+          { key: 'n', title: 'Подарок', render: (p) => <b>{p.name}</b> },
+          { key: 's', title: 'Вывод', render: (p) => (p.withdrawable ? <Badge tone="ok">включён</Badge> : <Badge>выключен</Badge>) },
+          { key: 'a', title: '', align: 'right', render: (p) => <Btn variant={p.withdrawable ? 'glass' : 'gold'} disabled={busy} aria-label={`${p.withdrawable ? 'Выключить' : 'Включить'} вывод: ${p.name}`} onClick={() => set([p], !p.withdrawable)}>{p.withdrawable ? 'Выключить' : 'Включить'}</Btn> },
+        ]}
+      />
+    </Card>
   );
 }
 

@@ -199,6 +199,12 @@ export class BotService implements OnApplicationBootstrap, OnApplicationShutdown
       await ctx.reply(parts.length ? `Добавил в редактор — ${parts.join('; ')}. Они уже есть в окне «Премиум-эмодзи».` : 'Не нашёл премиум-эмодзи в сообщении.');
     });
 
+    // Игрок разрешил боту писать ему из Mini App — теперь до него доходят уведомления и рассылки.
+    bot.on('message:write_access_allowed', async (ctx) => {
+      if (ctx.chat.type !== 'private') return;
+      await this.prisma.user.updateMany({ where: { telegramId: String(ctx.from.id) }, data: { chatId: String(ctx.chat.id), botStarted: true, botBlocked: false } });
+    });
+
     bot.on('message:text', async (ctx) => {
       if (ctx.chat.type !== 'private') return;
       const user = await this.prisma.user.findUnique({ where: { telegramId: String(ctx.from.id) } });

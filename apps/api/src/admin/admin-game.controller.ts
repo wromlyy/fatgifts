@@ -147,6 +147,17 @@ export class AdminGameController {
     return prize;
   }
 
+  /** Вывод подарков в Telegram: включить или выключить сразу для выбранных. Действует и на уже лежащие в инвентаре. */
+  @Post('prizes/withdrawable')
+  @RequirePerm('prizes.edit')
+  async setWithdrawable(@Body() body: unknown, @CurrentAdmin() admin: AdminPrincipal) {
+    const { ids, withdrawable } = z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(1000), withdrawable: z.boolean() }).parse(body);
+    const r = await this.prisma.prize.updateMany({ where: { id: { in: ids }, type: { in: ['REAL', 'VIRTUAL', 'NFT'] } }, data: { withdrawable } });
+    this.wheel.invalidate();
+    await this.audit.admin(admin, 'prizes.withdrawable', null, { ids, withdrawable });
+    return { updated: r.count };
+  }
+
   @Put('prizes/:id')
   @RequirePerm('prizes.edit')
   async updatePrize(@Param('id') id: string, @Body() body: unknown, @CurrentAdmin() admin: AdminPrincipal) {
