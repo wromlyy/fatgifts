@@ -76,7 +76,7 @@ export class WithdrawalService {
     const cfg = await this.settings.get('withdrawal');
     const item = await this.prisma.inventoryItem.findFirst({ where: { id: itemId, userId }, include: { prize: true } });
     if (!item || item.status !== 'OWNED') throw Errors.notFound('Подарок');
-    if (!item.prize.withdrawable) throw Errors.withdrawDenied('Этот приз нельзя вывести');
+    if (!item.prize.withdrawable) throw Errors.withdrawDenied('Вывод этого подарка сейчас выключен');
 
     // Первый вывод — всегда через свежую капчу.
     const previous = await this.prisma.withdrawalRequest.count({ where: { userId } });
