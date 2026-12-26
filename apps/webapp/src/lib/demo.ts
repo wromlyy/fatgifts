@@ -75,10 +75,10 @@ const state = {
 };
 
 function me(): MeDto {
-  const streakPpm = state.streak * 3000;
-  const friendsPpm = 1 * 5000;
-  const boostPpm = 5000;
-  const total = Math.min(100_000, 10_000 + streakPpm + friendsPpm + boostPpm);
+  const streakPpm = state.streak * 200;
+  const friendsPpm = 1 * 300;
+  const boostPpm = 300;
+  const total = Math.min(4_000, 3_000 + streakPpm + friendsPpm + boostPpm);
   return {
     id: 'demo',
     telegramId: '0',
@@ -99,7 +99,7 @@ function me(): MeDto {
     createdAt: new Date(Date.now() - 12 * 86400_000).toISOString(),
     refLink: 'https://t.me/fortune_wheel_bot?startapp=ref_demo',
     captchaRequired: !state.captchaDone,
-    chance: { basePpm: 10_000, streakPpm, friendsPpm, boostPpm, campaignPpm: 0, capPpm: 100_000, totalPpm: total, capped: false },
+    chance: { basePpm: 3_000, streakPpm, friendsPpm, boostPpm, campaignPpm: 0, capPpm: 4_000, totalPpm: total, capped: false },
     boostedLeft: 14,
     activeFriends: 1,
     friendsTotal: 3,

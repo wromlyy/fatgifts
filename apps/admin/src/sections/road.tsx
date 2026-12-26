@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ROAD_LEVELS, ROAD_LEVEL_IDS, roadPayout, roadReturns, roadTable, roadTableError, type GameSettings, type RoadLevel, type RoadTable } from '@fw/shared';
+import { DEFAULT_SETTINGS, ROAD_LEVELS, ROAD_LEVEL_IDS, roadPayout, roadReturns, roadTable, roadTableError, type GameSettings, type RoadLevel, type RoadTable } from '@fw/shared';
 import { Btn, Card, Check, NumberInput } from '../ui';
 import { put } from '../api';
 import { useAct, useGet } from '../lib';
+import { ResetChances } from './reset';
 
 type Rules = GameSettings['road'];
 const pct = (n: number) => `${(n * 100).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}%`;
@@ -52,6 +53,9 @@ export function Road() {
           )}
         </Card>
       )}
+      <ResetChances>
+        <Btn variant="danger" disabled={busy} onClick={() => run(() => put('/admin/settings/road', { levels: DEFAULT_SETTINGS.road.levels }, { confirm: 'Вернуть исходные шансы и иксы «Дороги» на всех сложностях? Ваши цифры в этих таблицах пропадут.' }), 'Шансы «Дороги» сброшены', ['/admin/settings'])}>Сбросить только «Дорогу»</Btn>
+      </ResetChances>
     </div>
   );
 }
@@ -59,7 +63,7 @@ export function Road() {
 function Level({ id, table, maxBet, onChange }: { id: RoadLevel; table: RoadTable; maxBet: number; onChange(t: RoadTable): void }) {
   const { title, lanes } = ROAD_LEVELS[id];
   const [hit, setHit] = useState<number | null>(table.hits[0]);
-  const [fee, setFee] = useState<number | null>(5);
+  const [fee, setFee] = useState<number | null>(60);
   const returns = roadReturns(table);
   const change = (key: keyof RoadTable, i: number, raw: string) => {
     // Пустое поле остаётся пустым (NaN), сохранить его не даст проверка.
@@ -101,7 +105,7 @@ function Level({ id, table, maxBet, onChange }: { id: RoadLevel; table: RoadTabl
         <summary>Заполнить таблицу автоматически</summary>
         <div className="grid-2">
           <NumberInput label="Собьёт на первой полосе, %" value={hit} min={0} onChange={setHit} hint="Дальше шанс понемногу растёт" />
-          <NumberInput label="Ваша доля, %" value={fee} min={0} onChange={setFee} hint="Возврат будет одинаковым на всех полосах" />
+          <NumberInput label="Ваша доля, %" value={fee} min={0} onChange={setFee} hint="До ×2 доля растёт постепенно, дальше одинакова на всех полосах" />
         </div>
         <Btn disabled={hit === null || fee === null || hit < 0 || hit > 60 || fee < 0 || fee > 90} onClick={() => onChange(roadTable(id, hit!, fee!))}>Заполнить «{title}»</Btn>
       </details>

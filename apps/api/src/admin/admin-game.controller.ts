@@ -13,6 +13,7 @@ import { DecorService } from '../system/decor.service';
 import { Errors } from '../common/errors';
 import { ButtonsSchema } from '../bot/broadcast.service';
 import { startOfUtcDay, startOfUtcWeek } from '../common/util';
+import { defaultPrizeChances } from '../seed/default-chances';
 import { NFT_MAX_WEIGHT, NftPrizeService } from '../gifts/nft-prize.service';
 
 const PrizeBody = z.object({
@@ -269,6 +270,29 @@ export class AdminGameController {
     this.wheel.invalidate();
     await this.audit.admin(admin, 'wheel.weights', null, { weights });
     return { ok: true, total };
+  }
+
+  /** Все шансы как в исходных настройках: колёса, бонусы и «Дорога». Ставки, NFT и призы админа не трогаем. */
+  @Post('chances/reset')
+  @RequirePerm('settings.edit')
+  @Critical()
+  async resetChances(@CurrentAdmin() admin: AdminPrincipal) {
+    const { levels } = DEFAULT_SETTINGS.road;
+    const { maxBet } = await this.settings.get('road');
+    const wrong = ROAD_LEVEL_IDS.map((id) => roadTableError(id, levels[id], maxBet)).find(Boolean);
+    if (wrong) throw Errors.validation(wrong);
+    const prizes = await this.prisma.prize.findMany({ include: { sectors: { select: { wheel: true, enabled: true } } } });
+    const next = defaultPrizeChances(prizes);
+    if (!next) throw Errors.validation('Ваши призы и NFT вместе с исходными шансами дают больше 100%. Уменьшите их шанс и повторите');
+    const before = prizes.map(({ id, weightPpm, premiumWeightPpm }) => ({ id, weightPpm, premiumWeightPpm }));
+    const old = { chance: await this.settings.get('chance'), road: (await this.settings.get('road')).levels, prizes: before };
+    await this.prisma.$transaction(next.map(({ id, ...data }) => this.prisma.prize.update({ where: { id }, data })));
+    await this.settings.update('chance', DEFAULT_SETTINGS.chance, admin.telegramId);
+    await this.settings.update('road', { levels }, admin.telegramId);
+    this.wheel.invalidate();
+    // Прежние значения остаются в журнале: по ним можно вернуть всё руками.
+    await this.audit.admin(admin, 'chances.reset', null, { before: old });
+    return { ok: true };
   }
 
   @Post('wheel/preset')
