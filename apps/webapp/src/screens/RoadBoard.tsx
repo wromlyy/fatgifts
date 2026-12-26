@@ -39,21 +39,59 @@ function Pavement({ x, width }: { x: number; width: number }) {
   );
 }
 
-function Bush({ x, y, s = 1, flowers }: { x: number; y: number; s?: number; flowers?: string }) {
+/** Листья куста от дальних к ближним: угол, расстояние от центра и размер слегка неровные, как у живого. */
+const LEAVES = [
+  { count: 13, from: -196, to: 16, r: 17, size: 1.15, fill: '#1f7a4c' },
+  { count: 10, from: -188, to: 8, r: 10.5, size: 1.05, fill: '#2f9e5f' },
+  { count: 7, from: -172, to: -8, r: 4.5, size: 0.95, fill: '#4dbb78' },
+].flatMap(({ count, from, to, r, size, fill }, ring) =>
+  Array.from({ length: count }, (_, i) => {
+    const wobble = ((i * 7 + ring * 5) % 5) - 2;
+    const angle = from + ((to - from) * i) / (count - 1) + wobble * 2.5;
+    const rad = (angle * Math.PI) / 180;
+    return { fill, transform: `translate(${(Math.cos(rad) * r * 1.12).toFixed(1)} ${(Math.sin(rad) * r).toFixed(1)}) rotate(${(angle + 90).toFixed(0)}) scale(${(size + wobble * 0.05).toFixed(2)})` };
+  }),
+);
+const LEAF = 'M0 4C-6 1 -6.5 -7 0 -14C6.5 -7 6 1 0 4Z';
+
+/** Рисунок куста один на всё поле, кусты ссылаются на него через <use>. */
+function BushArt() {
+  return (
+    <g id="road-bush">
+      {LEAVES.map(({ transform }) => <path key={transform} d={LEAF} transform={transform} fill={INK} stroke={INK} strokeWidth="4.5" strokeLinejoin="round" />)}
+      <ellipse cy="-3" rx="17" ry="11" fill="#1f7a4c" />
+      {LEAVES.map(({ transform, fill }) => (
+        <g key={transform} transform={transform}>
+          <path d={LEAF} fill={fill} stroke="#14573a" strokeWidth="1" />
+          <path d="M0 1V-9" stroke="#ffffff38" strokeWidth="1.1" strokeLinecap="round" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function Bush({ x, y, s = 1, flowers, pot }: { x: number; y: number; s?: number; flowers?: string; pot?: boolean }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${s})`}>
-      <path d="M-26 14Q-36 4 -26 -7Q-25 -22 -10 -21Q2 -32 14 -21Q28 -20 27 -5Q36 6 25 14Q12 24 0 18Q-14 24 -26 14Z" fill="#2f9e63" {...outline} />
-      <path d="M-19 -5Q-16 -15 -6 -14M3 -20Q11 -19 14 -12M-12 7Q-5 11 2 7" fill="none" stroke="#6fd596" strokeWidth="3.5" strokeLinecap="round" />
+      <ellipse cy={pot ? 27 : 6} rx={pot ? 21 : 30} ry="5" fill="#0003" />
+      {pot && (
+        <>
+          <path d="M-15 6H15L11.5 26H-11.5Z" fill="#c8693f" {...outline} />
+          <path d="M6 9H11L8.5 23H4.5Z" fill="#a44f2b" />
+        </>
+      )}
+      <use href="#road-bush" />
+      {pot && (
+        <>
+          <rect x="-18" y="1" width="36" height="8" rx="3" fill="#e08555" {...outline} />
+          <path d="M-14 3.6H4" stroke="#f3ad83" strokeWidth="2" strokeLinecap="round" />
+        </>
+      )}
       {flowers &&
-        [
-          [-14, 0],
-          [8, -8],
-          [15, 7],
-          [-1, 6],
-        ].map(([cx, cy]) => (
-          <g key={cx}>
-            <circle cx={cx} cy={cy} r="4.6" fill={flowers} />
-            <circle cx={cx} cy={cy} r="1.7" fill="#fff3b0" />
+        [[-15, -13], [1, -22], [14, -10], [-3, -7]].map(([cx, cy]) => (
+          <g key={cx} transform={`translate(${cx} ${cy})`}>
+            {[0, 72, 144, 216, 288].map((a) => <ellipse key={a} cy="-3.3" rx="2.4" ry="3.1" transform={`rotate(${a})`} fill={flowers} stroke={INK} strokeWidth=".7" />)}
+            <circle r="1.9" fill="#fff3b0" />
           </g>
         ))}
     </g>
@@ -166,6 +204,7 @@ export function RoadBoard({ level, mults, amount, gifts, wide, game, onStep }: P
           <stop stopColor="#454f80" />
           <stop offset="1" stopColor="#1e2340" />
         </radialGradient>
+        <BushArt />
       </defs>
       <g className="road-camera" style={{ transform: `translateX(${-camera}px)` }}>
         <rect width={finish + CURB} height={HEIGHT} fill="#272c4a" />
@@ -177,11 +216,11 @@ export function RoadBoard({ level, mults, amount, gifts, wide, game, onStep }: P
         <rect x={CURB - 7} width="7" height={HEIGHT} fill="#d9deea" />
         <rect x={CURB} width="5" height={HEIGHT} fill="#171b30" />
         <rect width="15" height={HEIGHT} fill="#2a7f55" />
-        <Bush x={4} y={34} s={0.85} />
-        <Bush x={3} y={168} s={0.7} flowers="#ff7b9c" />
+        <Bush x={3} y={30} s={0.8} />
+        <Bush x={-3} y={160} s={0.72} flowers="#ff7b9c" />
         <Lemonade />
-        <Bush x={12} y={286} flowers="#ffd84d" />
-        <Bush x={62} y={318} s={0.75} />
+        <Bush x={5} y={352} s={0.95} />
+        <Bush x={66} y={296} s={1.05} flowers="#ff7b9c" pot />
 
         <Pavement x={finish + 7} width={CURB - 7} />
         <rect x={finish} width="7" height={HEIGHT} fill="#d9deea" />
@@ -190,7 +229,7 @@ export function RoadBoard({ level, mults, amount, gifts, wide, game, onStep }: P
         ))}
         <path d={`M${finish + 60} 262V90`} stroke="#5b617c" strokeWidth="6" strokeLinecap="round" />
         <path d={`M${finish + 63} 92Q${finish + 82} 80 ${finish + 104} 94V132Q${finish + 82} 118 ${finish + 63} 130Z`} fill="#19a974" {...outline} />
-        <Bush x={finish + 74} y={300} flowers="#ff7b9c" />
+        <Bush x={finish + 78} y={300} s={1.05} flowers="#ffd84d" pot />
 
         {cells.map(({ lane, mult }) => {
           const done = lane <= steps;

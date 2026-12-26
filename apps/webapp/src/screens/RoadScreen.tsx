@@ -273,7 +273,7 @@ export function RoadScreen() {
                 </button>
               </>
             ) : (
-              <button type="button" className="btn btn-primary" disabled={busy || !(valid || poor) || !s.enabled || query.isError} onClick={poor ? () => setTopup(true) : start}>
+              <button type="button" className="btn btn-primary" disabled={busy || !(valid || poor) || !s.enabled || query.isError} onClick={poor ? () => setTopup('balance') : start}>
                 {!s.enabled
                   ? 'Игра временно выключена'
                   : giftMode && !item

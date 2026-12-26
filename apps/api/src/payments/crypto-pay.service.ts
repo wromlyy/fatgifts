@@ -13,10 +13,10 @@ import { CRYPTO_API, CRYPTO_PROVIDERS, CryptoApiError, type CryptoAsset, type Cr
 const KEYS = 'crypto.keys.v1';
 const TTL_SEC = 3600;
 type Keys = Partial<Record<CryptoProvider, { token: string; name: string }>>;
-interface Meta { coins: number; provider: CryptoProvider; usd: string; asset: CryptoAsset }
+interface Meta { coins: number; spins?: number; provider: CryptoProvider; usd: string; asset: CryptoAsset }
 
 /**
- * Пополнение баланса через криптокошельки. Ключи сервисов вводятся в админке и хранятся
+ * Пополнение баланса и пакеты круток через криптокошельки. Ключи сервисов вводятся в админке и хранятся
  * зашифрованными. Начисление — только после ответа сервиса «оплачен», один раз.
  */
 @Injectable()
@@ -69,21 +69,31 @@ export class CryptoPayService {
     return { ...crypto, coinsPerStar, providers: features.topup ? CRYPTO_PROVIDERS.filter((id) => keys[id]) : [] };
   }
 
-  async create(user: User, input: { provider: CryptoProvider; asset: CryptoAsset; stars: number }) {
-    const { provider, stars } = input;
+  async create(user: User, input: { provider: CryptoProvider; asset: CryptoAsset; stars?: number; packageId?: string }) {
+    const { provider, packageId } = input;
     const [methods, keys] = await Promise.all([this.methods(), this.keys()]);
     const key = keys[provider];
     if (!key || !methods.providers.includes(provider)) throw Errors.notAllowed('Этот способ оплаты выключен');
+    const now = new Date();
+    const pkg = packageId
+      ? await this.prisma.starPackage.findFirst({ where: { id: packageId, enabled: true, AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: now } }] }, { OR: [{ validTo: null }, { validTo: { gt: now } }] }] } })
+      : null;
+    if (packageId && !pkg) throw Errors.notFound('Пакет');
+    const stars = pkg ? pkg.priceStars : input.stars ?? 0;
     if (stars < methods.minStars || stars > methods.maxStars) throw Errors.validation(`Сумма от ${methods.minStars} до ${methods.maxStars} звёзд`);
     // В Wallet монету выбирает покупатель уже в кошельке, поэтому бонуса за Gram там нет.
     const asset: CryptoAsset = provider === 'wallet' ? 'USDT' : input.asset;
-    const { usd, coins } = cryptoTopup(methods, stars, asset === 'GRAM');
-    const meta: Meta = { coins, provider, usd, asset };
+    // Бонус за Gram — только к пополнению баланса. Начисление фиксируется в счёте: правка пакета его не меняет.
+    const quote = cryptoTopup(methods, stars, asset === 'GRAM' && !pkg);
+    const { usd } = quote;
+    const coins = pkg ? pkg.coins : quote.coins;
+    const spins = pkg ? pkg.spins + pkg.bonusSpins : 0;
+    const meta: Meta = { coins, spins, provider, usd, asset };
     const payment = await this.prisma.payment.create({
-      data: { userId: user.id, purpose: 'BALANCE_TOPUP', payload: `x_${randomToken(12)}`, amountStars: stars, currency: 'USD', metaJson: JSON.stringify(meta) },
+      data: { userId: user.id, purpose: pkg ? (pkg.isPromo ? 'PROMO_BUNDLE' : 'SPIN_PACKAGE') : 'BALANCE_TOPUP', packageId: pkg?.id ?? null, payload: `x_${randomToken(12)}`, amountStars: stars, currency: 'USD', metaJson: JSON.stringify(meta) },
     });
     try {
-      const invoice = await this.guard(() => CRYPTO_API[provider].create(key.token, { paymentId: payment.id, usd, asset, telegramId: user.telegramId, ttlSec: TTL_SEC, description: `${coins} звёзд на баланс` }));
+      const invoice = await this.guard(() => CRYPTO_API[provider].create(key.token, { paymentId: payment.id, usd, asset, telegramId: user.telegramId, ttlSec: TTL_SEC, description: pkg ? `Премиум-крутки: ${spins}` : `${coins} звёзд на баланс` }));
       await this.prisma.payment.update({ where: { id: payment.id }, data: { providerChargeId: invoice.id } });
       return { paymentId: payment.id, link: invoice.link };
     } catch (err) {
@@ -104,10 +114,11 @@ export class CryptoPayService {
     const status = await CRYPTO_API[meta.provider].status(key.token, payment.providerChargeId);
     if (status === 'FAILED') await this.prisma.payment.updateMany({ where: { id: payment.id, status: 'PENDING' }, data: { status } });
     if (status !== 'PAID') return;
+    const spins = meta.spins ?? 0;
     const paid = await this.prisma.$transaction(async (tx) => {
-      const r = await tx.payment.updateMany({ where: { id: payment.id, status: 'PENDING' }, data: { status: 'PAID', paidAt: new Date(), grantedJson: JSON.stringify({ coins: meta.coins }) } });
+      const r = await tx.payment.updateMany({ where: { id: payment.id, status: 'PENDING' }, data: { status: 'PAID', paidAt: new Date(), grantedJson: JSON.stringify({ spins, coins: meta.coins }) } });
       if (!r.count) return false;
-      await tx.user.update({ where: { id: payment.userId }, data: { coins: { increment: meta.coins }, starsSpent: { increment: payment.amountStars } } });
+      await tx.user.update({ where: { id: payment.userId }, data: { coins: { increment: meta.coins }, paidSpins: { increment: spins }, starsSpent: { increment: payment.amountStars } } });
       return true;
     });
     if (!paid) return;

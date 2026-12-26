@@ -204,7 +204,7 @@ export class GameController {
   @Post('payments/crypto')
   @RateLimit({ limit: 6, windowSec: 60 })
   cryptoInvoice(@CurrentUser() user: User, @Body() body: unknown) {
-    return this.crypto.create(user, z.object({ provider: z.enum(CRYPTO_PROVIDERS), asset: z.enum(['GRAM', 'USDT']), stars: z.number().int().positive() }).parse(body));
+    return this.crypto.create(user, z.object({ provider: z.enum(CRYPTO_PROVIDERS), asset: z.enum(['GRAM', 'USDT']), stars: z.number().int().positive().optional(), packageId: z.string().min(1).max(64).optional() }).refine((b) => (b.stars === undefined) !== (b.packageId === undefined), 'Укажите сумму или пакет').parse(body));
   }
 
   @Get('payments/:id')
