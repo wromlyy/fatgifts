@@ -2,7 +2,7 @@ import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import type { Prisma, User } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { type GameSettings, ROAD_CELLS, ROAD_LEVELS, ROAD_LEVEL_IDS, roadMults, roadPayout, roadPrizes, type RoadGame, type RoadGift, type RoadLevel, type RoadState } from '@fw/shared';
+import { type GameSettings, ROAD_CELLS, ROAD_LEVELS, ROAD_LEVEL_IDS, roadPayout, roadPrizes, type RoadGame, type RoadGift, type RoadLevel, type RoadState } from '@fw/shared';
 import { CurrentUser, UserGuard } from '../auth/guards';
 import { Errors } from '../common/errors';
 import { KeyedMutex } from '../common/mutex';
@@ -51,12 +51,12 @@ export class RoadController {
       if (saved.game?.key === bet.key) return;
       if (saved.game?.status === 'ACTIVE') throw Errors.validation('Сначала закончите текущую партию');
       if (!road.enabled) throw Errors.validation('Игра временно выключена');
-      const mults = multsOf(road)[bet.level];
+      const { hits, mults } = road.levels[bet.level];
       if (bet.mults.join() !== mults.join()) throw Errors.validation('Множители обновились. Проверьте ставку');
       if (bet.amount < road.minBet || bet.amount > road.maxBet) throw Errors.validation(`Ставка от ${road.minBet} до ${road.maxBet} звёзд`);
       const stake = await this.take(tx, user, bet.amount, bet.gift);
       const seed = newSeed();
-      const crash = roadCrash(seed, road[ROAD_LEVELS[bet.level].hit], mults.length);
+      const crash = roadCrash(seed, hits);
       saved.game = {
         id: randomUUID(), key: bet.key, level: bet.level, amount: bet.amount, mults,
         steps: 0, status: 'ACTIVE', payout: 0, stake, prizes: roadPrizes(bet.amount, mults, road.giftPrizes ? await this.gifts(tx) : []), seed, hash: hashSeed(roadCommit(seed, crash)), crash,
@@ -177,8 +177,8 @@ export class RoadController {
 
   private async view({ game, history }: Saved, coins: number): Promise<RoadState> {
     const road = await this.settings.get('road');
-    const { enabled, feePercent: fee, minBet, maxBet, giftPrizes } = road;
-    return { enabled, fee, mults: multsOf(road), minBet, maxBet, coins, history, gifts: giftPrizes ? await this.gifts(this.db) : [], game: game && publicGame(game) };
+    const { enabled, minBet, maxBet, giftPrizes } = road;
+    return { enabled, mults: multsOf(road), minBet, maxBet, coins, history, gifts: giftPrizes ? await this.gifts(this.db) : [], game: game && publicGame(game) };
   }
 }
 
@@ -186,7 +186,7 @@ export class RoadController {
 const WINNABLE = { enabled: true, type: { in: ['REAL', 'VIRTUAL'] }, coinValue: { gt: 0 }, OR: [{ stock: null }, { stock: { gt: 0 } }] };
 const roadGift = (p: { id: string; name: string; imageUrl: string; coinValue: number }): RoadGift => ({ id: p.id, name: p.name, imageUrl: p.imageUrl, value: p.coinValue });
 const multsOf = (road: GameSettings['road']) =>
-  Object.fromEntries(ROAD_LEVEL_IDS.map((id) => [id, roadMults(id, road[ROAD_LEVELS[id].hit], road.feePercent)])) as RoadState['mults'];
+  Object.fromEntries(ROAD_LEVEL_IDS.map((id) => [id, road.levels[id].mults])) as RoadState['mults'];
 const rowKey = (user: User) => `road.v1.${user.id}`;
 
 /** Пока партия идёт, seed и полоса с машиной не покидают сервер. */

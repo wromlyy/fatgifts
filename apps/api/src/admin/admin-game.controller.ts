@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { ROAD_LEVEL_IDS, roadLevelError, buildDropTable, DEFAULT_SETTINGS, isSafeColor, GameSettings, PPM_TOTAL, SETTINGS_SECTIONS, SettingsSection, simulate, assertOneOf, PrizeType } from '@fw/shared';
+import { ROAD_LEVEL_IDS, roadTableError, buildDropTable, DEFAULT_SETTINGS, isSafeColor, GameSettings, PPM_TOTAL, SETTINGS_SECTIONS, SettingsSection, simulate, assertOneOf, PrizeType } from '@fw/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminGuard, AdminPrincipal, Critical, CurrentAdmin, RequirePerm } from './admin-auth';
 import { AuditService } from '../common/audit.service';
@@ -458,9 +458,8 @@ export class AdminGameController {
     if (s === 'arena' && typeof clean.feePercent === 'number' && clean.feePercent > 100) throw Errors.validation('Комиссия не выше 100%');
     if (s === 'road') {
       const road = { ...(await this.settings.get('road')), ...clean };
-      if (road.feePercent > 50) throw Errors.validation('Комиссия «Дороги» не выше 50%');
       if (!Number.isInteger(road.minBet) || !Number.isInteger(road.maxBet) || road.minBet < 1 || road.maxBet < road.minBet || road.maxBet > 1_000_000) throw Errors.validation('Ставки «Дороги»: целые числа, минимум от 1, максимум не меньше минимума и не больше 1 000 000');
-      const wrong = ROAD_LEVEL_IDS.map((id) => roadLevelError(id, road)).find(Boolean);
+      const wrong = ROAD_LEVEL_IDS.map((id) => roadTableError(id, road.levels?.[id], road.maxBet)).find(Boolean);
       if (wrong) throw Errors.validation(wrong);
     }
     if (s === 'crypto') {

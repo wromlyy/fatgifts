@@ -3,7 +3,7 @@
  * Никаких реальных данных и платежей. В интерфейсе показывается метка «Демо».
  * Структуры совпадают с DTO из @fw/shared.
  */
-import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, ROAD_LEVELS, roadMults, roadPayout, roadPrizes, roadRisk, type ArenaState, type RoadGift, type RoadLevel, type RoadState, type TopupMethods } from '@fw/shared';
+import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, DEFAULT_SETTINGS, ROAD_LEVELS, roadPayout, roadPrizes, type ArenaState, type RoadGift, type RoadLevel, type RoadState, type TopupMethods } from '@fw/shared';
 import type {
   ChannelGateDto,
   FeedItemDto,
@@ -409,10 +409,10 @@ function demoArena(bet?: Record<string, string>) {
 
 const roadGift = (p: PrizeDto): RoadGift => ({ id: p.id, name: p.name, imageUrl: p.imageUrl, value: p.coinValue });
 const roadGifts = Object.values(prizes).filter((p) => p.type === 'REAL').map(roadGift).sort((a, b) => a.value - b.value);
-const demoHit: Record<RoadLevel, number> = { EASY: 8, MEDIUM: 16, HARD: 24, HARDCORE: 40 };
-const demoMults = Object.fromEntries((Object.keys(ROAD_LEVELS) as RoadLevel[]).map((id) => [id, roadMults(id, demoHit[id], 5)])) as RoadState['mults'];
+const demoLevels = DEFAULT_SETTINGS.road.levels;
+const demoMults = Object.fromEntries((Object.keys(ROAD_LEVELS) as RoadLevel[]).map((id) => [id, demoLevels[id].mults])) as RoadState['mults'];
 const road: Pick<RoadState, 'game' | 'history'> = { game: null, history: [] };
-const roadView = (): RoadState => structuredClone({ ...road, enabled: true, fee: 5, mults: demoMults, minBet: 10, maxBet: 500, coins: state.coins, gifts: roadGifts });
+const roadView = (): RoadState => structuredClone({ ...road, enabled: true, mults: demoMults, minBet: 10, maxBet: 500, coins: state.coins, gifts: roadGifts });
 function demoRoad(path: string, b: Record<string, string>) {
   const g = road.game;
   if (path === '/road/start') {
@@ -427,7 +427,7 @@ function demoRoad(path: string, b: Record<string, string>) {
   }
   if (!g || g.status !== 'ACTIVE') return roadView();
   if (path === '/road/step') {
-    if (Math.random() < roadRisk(demoHit[g.level], g.steps + 1)) g.status = 'LOST';
+    if (Math.random() < demoLevels[g.level].hits[g.steps] / 100) g.status = 'LOST';
     else if (++g.steps === ROAD_LEVELS[g.level].lanes) g.status = 'WON';
   } else g.status = 'WON';
   if (g.status === 'ACTIVE') return roadView();

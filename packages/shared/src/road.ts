@@ -1,14 +1,14 @@
 /**
  * «Дорога»: игрок переходит полосы одну за другой и может забрать выигрыш
- * после любой. Шансы задаёт админка (settings.road), игроку они не отправляются:
- * он видит готовые множители, посчитанные из этих же шансов.
+ * после любой. Шанс наезда и множитель каждой полосы независимо задаёт
+ * админка (settings.road.levels); игроку отправляются только множители.
  */
 export const ROAD_CELLS = 25;
 export const ROAD_LEVELS = {
-  EASY: { title: 'Лёгкая', lanes: 14, hit: 'hitEasy' },
-  MEDIUM: { title: 'Средняя', lanes: 12, hit: 'hitMedium' },
-  HARD: { title: 'Тяжёлая', lanes: 10, hit: 'hitHard' },
-  HARDCORE: { title: 'Хардкор', lanes: 8, hit: 'hitHardcore' },
+  EASY: { title: 'Лёгкая', lanes: 14 },
+  MEDIUM: { title: 'Средняя', lanes: 12 },
+  HARD: { title: 'Тяжёлая', lanes: 10 },
+  HARDCORE: { title: 'Хардкор', lanes: 8 },
 } as const;
 export type RoadLevel = keyof typeof ROAD_LEVELS;
 export const ROAD_LEVEL_IDS = Object.keys(ROAD_LEVELS) as RoadLevel[];
@@ -46,7 +46,6 @@ export interface RoadGame {
 }
 export interface RoadState {
   enabled: boolean;
-  fee: number;
   mults: Record<RoadLevel, number[]>;
   minBet: number;
   maxBet: number;
@@ -57,22 +56,27 @@ export interface RoadState {
   history: { id: string; level: RoadLevel; amount: number; mult: number; payout: number; gift?: string }[];
 }
 
-/**
- * Вероятность машины на полосе step (с единицы), если предыдущие пройдены.
- * hit — шанс, что собьёт на первой полосе, %; дальше он понемногу растёт:
- * пройденные полосы «вынимают» безопасные клетки из 25.
- */
-export function roadRisk(hit: number, step: number) {
-  return (ROAD_CELLS * hit) / 100 / (ROAD_CELLS - step + 1);
+/** Настройка уровня по полосам: шанс, что собьёт на этом прыжке (%), и множитель в сотых долях. */
+export interface RoadTable {
+  hits: number[];
+  mults: number[];
 }
 
-/** Наибольший допустимый шанс наезда: выше него последняя полоса непроходима. */
-export const roadMaxHit = (level: RoadLevel) => 100 - (ROAD_LEVELS[level].lanes * 100) / ROAD_CELLS;
-
-/** Множители всех полос в сотых долях (145 = ×1,45), округление вниз. */
-export function roadMults(level: RoadLevel, hit: number, fee: number): number[] {
+/**
+ * Заготовка таблицы: hit — шанс наезда на первой полосе, дальше он понемногу растёт
+ * (пройденные полосы «вынимают» безопасные клетки из 25), fee — доля сервиса, %.
+ * Множители подобраны так, что возврат игроку одинаков на любой полосе.
+ */
+export function roadTable(level: RoadLevel, hit: number, fee: number): RoadTable {
+  const hits = Array.from({ length: ROAD_LEVELS[level].lanes }, (_, i) => Math.round((ROAD_CELLS * hit * 100) / (ROAD_CELLS - i)) / 100);
   let value = 100 - fee;
-  return Array.from({ length: ROAD_LEVELS[level].lanes }, (_, i) => Math.floor((value /= 1 - roadRisk(hit, i + 1)) + 1e-9));
+  return { hits, mults: hits.map((h) => Math.max(100, Math.floor((value /= 1 - h / 100) + 1e-9))) };
+}
+
+/** Сколько в среднем возвращается игроку, если всегда забирать на этой полосе (0.95 = 95%). */
+export function roadReturns({ hits, mults }: RoadTable): number[] {
+  let survive = 1;
+  return mults.map((mult, i) => (survive *= 1 - hits[i] / 100) * (mult / 100));
 }
 
 export function roadPayout(amount: number, mult: number) {
@@ -94,14 +98,20 @@ export function roadPrizes(amount: number, mults: number[], gifts: RoadGift[]): 
 
 /** Наибольший выигрыш, который разрешено настроить: защита от переполнения и опечаток. */
 export const ROAD_MAX_WIN = 10_000_000;
-export interface RoadRules { feePercent: number; maxBet: number; hitEasy: number; hitMedium: number; hitHard: number; hitHardcore: number }
+/** Выше — приз полосы стал бы почти недостижимой обманкой. */
+export const ROAD_MAX_HIT = 95;
 
-/** Проверка шансов уровня: текст ошибки или null. Одна и та же для сервера и формы в админке. */
-export function roadLevelError(level: RoadLevel, road: RoadRules): string | null {
-  const { title, hit } = ROAD_LEVELS[level];
-  const min = road.feePercent;
-  const max = roadMaxHit(level);
-  if (!(road[hit] >= min && road[hit] <= max)) return `${title}: шанс наезда от ${min}% (комиссия, иначе множитель будет меньше ×1) до ${max}%`;
-  const top = roadPayout(road.maxBet, roadMults(level, road[hit], road.feePercent).at(-1)!);
-  return top > ROAD_MAX_WIN ? `${title}: выигрыш может дойти до ${top.toLocaleString('ru-RU')} ★. Уменьшите шанс наезда или максимальную ставку` : null;
+/** Проверка таблицы уровня: текст ошибки или null. Одна и та же для сервера и формы в админке. */
+export function roadTableError(level: RoadLevel, table: RoadTable | undefined, maxBet: number): string | null {
+  const { title, lanes } = ROAD_LEVELS[level];
+  const { hits, mults } = table ?? {};
+  if (!Array.isArray(hits) || !Array.isArray(mults) || hits.length !== lanes || mults.length !== lanes) return `${title}: нужны шанс и множитель для всех полос (${lanes})`;
+  for (let i = 0; i < lanes; i++) {
+    const at = `${title}, полоса ${i + 1}`;
+    if (typeof hits[i] !== 'number' || !(hits[i] >= 0 && hits[i] <= ROAD_MAX_HIT)) return `${at}: шанс наезда от 0 до ${ROAD_MAX_HIT}%`;
+    if (!Number.isInteger(mults[i]) || mults[i] < 100) return `${at}: множитель не меньше ×1`;
+    if (i && mults[i] < mults[i - 1]) return `${at}: множитель не может быть меньше, чем на предыдущей полосе`;
+  }
+  const top = roadPayout(maxBet, mults[lanes - 1]);
+  return top > ROAD_MAX_WIN ? `${title}: выигрыш может дойти до ${top.toLocaleString('ru-RU')} ★. Уменьшите множитель или максимальную ставку` : null;
 }

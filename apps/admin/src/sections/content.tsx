@@ -338,7 +338,7 @@ export function DecorSettings() {
 
 const FIELD_LABELS: Record<string, string> = {
   usdPerStar: 'Цена одной звезды, $', gramBonusPercent: 'Бонус за оплату в Gram, %', minStars: 'Минимум за раз, звёзд', maxStars: 'Максимум за раз, звёзд',
-  feePercent: 'Комиссия бота, %', minBet: 'Минимальная ставка, звёзд', maxBet: 'Максимальная ставка, звёзд', giftPrizes: 'Выдавать выигрыш подарками (остаток — звёздами)',
+  feePercent: 'Комиссия бота, %',
   basePpm: 'Базовый шанс на подарок, %', streakBonusPpmPerDay: 'Прибавка за каждый день серии, %', friendBonusPpm: 'Прибавка за каждого активного друга, %', capPpm: 'Максимальный шанс, %', boostedSpinsPerDay: 'Сколько первых прокрутов в сутки с повышенным шансом', boostedExtraPpm: 'Прибавка повышенного прокрута, %', activeFriendDays: 'Друг активен, если крутил за последние N дней', exchangeSpinChancePpm: 'Шанс прокрута, полученного обменом, %', paidMultiplier: 'Прокрут за Stars: шанс на подарок ×N', paidCapPpm: 'Максимальный шанс прокрута за Stars, %',
   intervalMinutes: 'Интервал бесплатного прокрута, мин',
   friendSpins: 'Другу при входе, прокрутов', referrerSpins: 'Пригласившему, прокрутов', minSpins: 'Холд: мин. прокрутов друга', minHours: 'Холд: мин. часов', maxRiskScore: 'Макс. риск друга',
