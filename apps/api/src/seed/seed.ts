@@ -51,10 +51,10 @@ export const SEED_PRIZES: SeedPrize[] = [
   gift('gem', 'Алмаз', '5170521118301225164', 100, 0, 11),
   gift('angel', 'Мишка-ангел', '5868290979907241513', 50, 0, 12),
   // Кепки вместо звёзд: 1 кепка за сектор; N кепок (settings.caps.target, по умолчанию 4) = Мишка.
-  { slug: 'caps', name: 'Кепка', type: 'CAPS', imageUrl: '/api/caps/icon', coinValue: 0, coinsAmount: 1, weightPpm: 80_000, starCost: 0, withdrawable: false, visualWeight: 10, sortOrder: 19, color: null },
+  { slug: 'caps', name: 'Кепка', type: 'CAPS', imageUrl: '/api/caps/icon', coinValue: 0, coinsAmount: 1, weightPpm: 50_000, starCost: 0, withdrawable: false, visualWeight: 10, sortOrder: 19, color: null },
   // Звёзды на колесе больше не выпадают (вес 0); приз оставлен для старых прокрутов в истории.
   { slug: 'coins', name: 'Звёзды', type: 'COINS', imageUrl: '/prizes/star.svg', coinValue: 0, coinsAmount: 3, weightPpm: 0, starCost: 0, withdrawable: false, visualWeight: 10, sortOrder: 20, color: null },
-  { slug: 'empty', name: 'Мимо', type: 'EMPTY', imageUrl: '/prizes/empty.svg', coinValue: 0, weightPpm: 910_000, starCost: 0, withdrawable: false, visualWeight: 10, sortOrder: 30, color: null },
+  { slug: 'empty', name: 'Мимо', type: 'EMPTY', imageUrl: '/prizes/empty.svg', coinValue: 0, weightPpm: 940_000, starCost: 0, withdrawable: false, visualWeight: 10, sortOrder: 30, color: null },
 ];
 
 /** Порядок секторов: каждый выигрываемый приз есть на колесе, «Мимо» — между подарками. */
@@ -147,8 +147,8 @@ export async function makeHarder(prisma: PrismaClient) {
     const caps = await tx.prize.findUnique({ where: { slug: 'caps' } });
     const empty = await tx.prize.findUnique({ where: { slug: 'empty' } });
     if (caps?.weightPpm === 150_000 && empty) {
-      await tx.prize.update({ where: { id: caps.id }, data: { weightPpm: 80_000 } });
-      await tx.prize.update({ where: { id: empty.id }, data: { weightPpm: { increment: 70_000 } } });
+      await tx.prize.update({ where: { id: caps.id }, data: { weightPpm: 50_000 } });
+      await tx.prize.update({ where: { id: empty.id }, data: { weightPpm: { increment: 100_000 } } });
     }
     await tx.setting.create({ data: { key, value: 'applied', updatedBy: 'seed' } });
   });

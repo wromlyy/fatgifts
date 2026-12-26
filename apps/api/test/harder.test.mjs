@@ -41,7 +41,7 @@ test('старые значения по умолчанию заменяются
   f.set('chance', OLD_CHANCE);
   await makeHarder(f.db);
   assert.deepEqual(f.get('chance'), OLD_CHANCE);
-  assert.equal(f.prizes.caps.weightPpm, 80_000);
+  assert.equal(f.prizes.caps.weightPpm, 50_000);
 });
 
 test('то, что админ настроил сам, не меняется', async () => {

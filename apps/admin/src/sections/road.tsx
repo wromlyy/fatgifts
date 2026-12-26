@@ -59,7 +59,7 @@ export function Road() {
 function Level({ id, table, maxBet, onChange }: { id: RoadLevel; table: RoadTable; maxBet: number; onChange(t: RoadTable): void }) {
   const { title, lanes } = ROAD_LEVELS[id];
   const [hit, setHit] = useState<number | null>(table.hits[0]);
-  const [fee, setFee] = useState<number | null>(40);
+  const [fee, setFee] = useState<number | null>(60);
   const returns = roadReturns(table);
   const change = (key: keyof RoadTable, i: number, raw: string) => {
     // Пустое поле остаётся пустым (NaN), сохранить его не даст проверка.

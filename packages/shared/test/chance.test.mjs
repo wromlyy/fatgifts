@@ -17,23 +17,23 @@ const sum = (t) => t.reduce((a, e) => a + e.ppm, 0);
 const ppmOf = (t, id) => t.find((e) => e.prizeId === id)?.ppm ?? 0;
 const gifts = (t) => t.filter((e) => e.type === 'REAL').reduce((a, e) => a + e.ppm, 0);
 
-test('шанс: база 0.5%, серия +0.05%/день, друзья +0.1%, потолок 1%', () => {
-  assert.equal(computeChance({ settings: s, streakDays: 0, activeFriends: 0, boosted: false }).totalPpm, 5_000);
-  assert.equal(computeChance({ settings: s, streakDays: 2, activeFriends: 0, boosted: false }).totalPpm, 6_000); // «Шанс 0.6%»
-  assert.equal(computeChance({ settings: s, streakDays: 0, activeFriends: 3, boosted: false }).totalPpm, 8_000);
+test('шанс: база 0.3%, серия +0.02%/день, друзья +0.03%, потолок 0.4%', () => {
+  assert.equal(computeChance({ settings: s, streakDays: 0, activeFriends: 0, boosted: false }).totalPpm, 3_000);
+  assert.equal(computeChance({ settings: s, streakDays: 2, activeFriends: 0, boosted: false }).totalPpm, 3_400); // «Шанс 0.34%»
+  assert.equal(computeChance({ settings: s, streakDays: 0, activeFriends: 3, boosted: false }).totalPpm, 3_900);
   const capped = computeChance({ settings: s, streakDays: 100, activeFriends: 100, boosted: true });
-  assert.equal(capped.totalPpm, 10_000);
+  assert.equal(capped.totalPpm, 4_000);
   assert.equal(capped.capped, true);
 });
 
-test('акция x1.5 действует на обычный шанс', () => {
-  const c = computeChance({ settings: s, streakDays: 0, activeFriends: 0, boosted: false, campaigns: [{ chanceMultiplierPct: 150, extraChancePpm: 0 }] });
-  assert.equal(c.totalPpm, 7_500);
+test('акция x1.2 действует на обычный шанс, но не выше потолка', () => {
+  const c = computeChance({ settings: s, streakDays: 0, activeFriends: 0, boosted: false, campaigns: [{ chanceMultiplierPct: 120, extraChancePpm: 0 }] });
+  assert.equal(c.totalPpm, 3_600);
 });
 
-test('прокрут из обмена: базовый 0.5% без бонусов', () => {
+test('прокрут из обмена: базовый 0.3% без бонусов', () => {
   const c = computeChance({ settings: s, streakDays: 30, activeFriends: 10, boosted: true, exchangeSpin: true });
-  assert.equal(c.totalPpm, 5_000);
+  assert.equal(c.totalPpm, 3_000);
 });
 
 test('таблица: сумма ровно 1 000 000 при любом шансе', () => {
