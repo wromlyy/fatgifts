@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ROAD_LEVELS, ROAD_LEVEL_IDS, roadPayout, roadReturns, roadTable, roadTableError, type GameSettings, type RoadLevel, type RoadTable } from '@fw/shared';
+import { DEFAULT_SETTINGS, ROAD_LEVELS, ROAD_LEVEL_IDS, roadPayout, roadReturns, roadTable, roadTableError, type GameSettings, type RoadLevel, type RoadTable } from '@fw/shared';
 import { Btn, Card, Check, NumberInput } from '../ui';
 import { put } from '../api';
 import { useAct, useGet } from '../lib';
+import { ResetChances } from './reset';
 
 type Rules = GameSettings['road'];
 const pct = (n: number) => `${(n * 100).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}%`;
@@ -52,6 +53,9 @@ export function Road() {
           )}
         </Card>
       )}
+      <ResetChances>
+        <Btn variant="danger" disabled={busy} onClick={() => run(() => put('/admin/settings/road', { levels: DEFAULT_SETTINGS.road.levels }, { confirm: 'Вернуть исходные шансы и иксы «Дороги» на всех сложностях? Ваши цифры в этих таблицах пропадут.' }), 'Шансы «Дороги» сброшены', ['/admin/settings'])}>Сбросить только «Дорогу»</Btn>
+      </ResetChances>
     </div>
   );
 }

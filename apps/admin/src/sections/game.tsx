@@ -3,6 +3,7 @@ import { Badge, Btn, Card, Check, Input, Modal, NumberInput, PercentInput, Selec
 import { chanceOdds, chanceText, dt, del, post, ppmToPct, put, upload } from '../api';
 import { toast, useAct, useGet, userLabel } from '../lib';
 import { EmojiPanel, emojiSrc } from '../editor';
+import { ResetChances } from './reset';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type P = any;
@@ -421,6 +422,8 @@ export function WheelEditor() {
         </div>
       </Card>
       )}
+
+      <ResetChances />
 
       <Card title="Симулятор RTP">
         <div className="grid-2">
