@@ -12,6 +12,14 @@ export const ROAD_LEVELS = {
 export type RoadLevel = keyof typeof ROAD_LEVELS;
 export const ROAD_LEVEL_IDS = Object.keys(ROAD_LEVELS) as RoadLevel[];
 
+/** Подарок в игре: value — его цена в звёздах, как в инвентаре. */
+export interface RoadGift {
+  id: string;
+  name: string;
+  imageUrl: string;
+  value: number;
+}
+
 export interface RoadGame {
   id: string;
   level: RoadLevel;
@@ -20,7 +28,14 @@ export interface RoadGame {
   /** Сколько полос пройдено. */
   steps: number;
   status: 'ACTIVE' | 'WON' | 'LOST';
+  /** Общая цена выигрыша в звёздах: подарок + доплата. */
   payout: number;
+  /** Чем поставили, если это был подарок из инвентаря. */
+  stake?: RoadGift;
+  /** Подарок на каждой полосе (null — там только звёзды); фиксируется при старте. */
+  prizes: (RoadGift | null)[];
+  /** Что выдано: подарок в инвентарь и звёзды на баланс. */
+  won?: { gift: RoadGift | null; coins: number };
   /** SHA-256 от seed: известен с начала партии. */
   hash: string;
   /** Открываются только после конца партии. crash = null — машин на пути не было. */
@@ -33,8 +48,10 @@ export interface RoadState {
   minBet: number;
   maxBet: number;
   coins: number;
+  /** Подарки, которые сейчас можно выиграть. */
+  gifts: RoadGift[];
   game: RoadGame | null;
-  history: { id: string; level: RoadLevel; amount: number; mult: number; payout: number }[];
+  history: { id: string; level: RoadLevel; amount: number; mult: number; payout: number; gift?: string }[];
 }
 
 /** Вероятность машины на полосе step (с единицы), если предыдущие пройдены. */
@@ -51,4 +68,17 @@ export function roadMult(level: RoadLevel, steps: number, fee: number) {
 
 export function roadPayout(amount: number, mult: number) {
   return Math.floor((amount * mult) / 100);
+}
+
+/**
+ * Подарок на каждой полосе: самый дорогой из тех, что не дороже выигрыша;
+ * остаток доплачивается звёздами. Равные по цене чередуются по полосам.
+ */
+export function roadPrizes(level: RoadLevel, amount: number, fee: number, gifts: RoadGift[]): (RoadGift | null)[] {
+  return Array.from({ length: ROAD_LEVELS[level].lanes }, (_, i) => {
+    const payout = roadPayout(amount, roadMult(level, i + 1, fee));
+    const value = Math.max(0, ...gifts.filter((g) => g.value <= payout).map((g) => g.value));
+    const same = gifts.filter((g) => g.value === value);
+    return same.length ? same[i % same.length] : null;
+  });
 }

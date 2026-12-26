@@ -5,13 +5,15 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { RoadController } = require('../dist/api/road.controller.js');
 const { roadCrash } = require('../dist/game/road-fair.js');
-const { ROAD_LEVELS, ROAD_LEVEL_IDS, roadMult, roadPayout, roadRisk } = require('@fw/shared');
+const { ROAD_LEVELS, ROAD_LEVEL_IDS, roadMult, roadPayout, roadPrizes, roadRisk } = require('@fw/shared');
 
 const user = { id: 'u', coins: 1000 };
+const gift = (id, coinValue, stock = null) => ({ id, name: id, imageUrl: `/prizes/${id}.webp`, coinValue, stock });
+const GIFTS = [gift('heart', 15), gift('bear', 15), gift('rose', 25), gift('ring', 100)];
 
 function fixture(settings = {}) {
-  const state = { rows: new Map(), coins: 1000, events: [], fail: false };
-  const road = { enabled: true, feePercent: 5, minBet: 10, maxBet: 500, ...settings };
+  const state = { rows: new Map(), coins: 1000, events: [], items: { own: { userId: 'u', status: 'OWNED', prizeId: 'bear' } }, created: [], prizes: GIFTS.map((p) => ({ ...p })) };
+  const road = { enabled: true, feePercent: 5, minBet: 10, maxBet: 500, giftPrizes: false, ...settings };
   const db = {
     systemMeta: {
       findUnique: async ({ where }) => state.rows.has(where.key) ? { value: state.rows.get(where.key) } : null,
@@ -30,6 +32,22 @@ function fixture(settings = {}) {
       },
       update: async ({ data }) => { state.coins += data.coins.increment; },
       findUniqueOrThrow: async () => ({ coins: state.coins }),
+    },
+    prize: {
+      findMany: async () => state.prizes.filter((p) => p.stock !== 0),
+      findFirst: async ({ where: { AND: [, w] } }) => state.prizes.find((p) => p.id === w.id && p.coinValue === w.coinValue && p.stock !== 0) ?? null,
+      updateMany: async ({ where: { AND: [, w] } }) => { state.prizes.find((p) => p.id === w.id).stock--; return { count: 1 }; },
+    },
+    inventoryItem: {
+      updateMany: async ({ where, data }) => {
+        const item = state.items[where.id];
+        const prize = GIFTS.find((p) => p.id === item?.prizeId);
+        if (!item || item.userId !== where.userId || item.status !== where.status || prize.coinValue !== where.prize.coinValue) return { count: 0 };
+        item.status = data.status;
+        return { count: 1 };
+      },
+      findUniqueOrThrow: async ({ where }) => ({ prize: GIFTS.find((p) => p.id === state.items[where.id].prizeId) }),
+      create: async ({ data }) => { state.created.push(data); },
     },
     auditEvent: { create: async ({ data }) => { state.events.push(data.type); } },
     $transaction: (fn) => fn(db),
@@ -148,4 +166,58 @@ test('смена комиссии не меняет множители нача�
   await f.api.step(user, { key: k(), id, step: 1 });
   const won = await f.api.cash(user, { key: k(), id });
   assert.equal(won.game.payout, roadPayout(100, roadMult('HARDCORE', 1, 5)));
+});
+
+test('подарок полосы не дороже выигрыша, равные чередуются', () => {
+  const gifts = GIFTS.map((g) => ({ ...g, value: g.coinValue }));
+  for (const level of ROAD_LEVEL_IDS) for (const amount of [10, 37, 500]) {
+    roadPrizes(level, amount, 5, gifts).forEach((g, i) => {
+      const payout = roadPayout(amount, roadMult(level, i + 1, 5));
+      if (g) assert.ok(g.value <= payout);
+      else assert.ok(payout < 15);
+    });
+  }
+  const easy = roadPrizes('EASY', 15, 5, gifts).map((g) => g?.id);
+  assert.ok(easy.includes('heart') && easy.includes('bear'));
+  assert.deepEqual(roadPrizes('HARDCORE', 100, 5, []), Array(8).fill(null));
+});
+
+test('выигрыш = подарок в инвентарь + остаток звёздами, один раз', async () => {
+  const f = fixture({ giftPrizes: true });
+  const { game } = await start(f);
+  f.crash(null);
+  await f.api.step(user, { key: k(), id: game.id, step: 1 });
+  const [won] = await Promise.all([1, 2].map(() => f.api.cash(user, { key: k(), id: game.id })));
+  assert.equal(won.game.won.gift.id, 'ring');
+  assert.equal(won.game.won.coins, 58);
+  assert.equal(f.coins, 958);
+  assert.equal(f.created.length, 1);
+  assert.equal(f.created[0].prizeId, 'ring');
+});
+
+test('подарок сняли, переоценили или разобрали — весь выигрыш звёздами', async () => {
+  for (const spoil of [(p) => { p.coinValue = 90; }, (p) => { p.stock = 0; }]) {
+    const f = fixture({ giftPrizes: true });
+    const { game } = await start(f);
+    f.crash(null);
+    spoil(f.prizes.find((p) => p.id === 'ring'));
+    await f.api.step(user, { key: k(), id: game.id, step: 1 });
+    const won = await f.api.cash(user, { key: k(), id: game.id });
+    assert.equal(won.game.won.gift, null);
+    assert.equal(f.coins, 900 + 158);
+    assert.equal(f.created.length, 0);
+  }
+});
+
+test('ставка подарком: по его цене, один раз и только своим', async () => {
+  const f = fixture();
+  await assert.rejects(start(f, { gift: 'own', amount: 20 }));
+  await assert.rejects(f.api.start({ ...user, id: 'other' }, { key: k(), level: 'EASY', amount: 15, fee: 5, gift: 'own' }));
+  const { game, coins } = await start(f, { gift: 'own', amount: 15 });
+  assert.equal(coins, 1000);
+  assert.equal(game.stake.id, 'bear');
+  f.crash(1);
+  await f.api.step(user, { key: k(), id: game.id, step: 1 });
+  await assert.rejects(start(f, { gift: 'own', amount: 15 }));
+  assert.equal(f.items.own.status, 'EXCHANGED_COINS');
 });

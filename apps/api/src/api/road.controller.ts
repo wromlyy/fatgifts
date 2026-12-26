@@ -2,7 +2,7 @@ import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import type { Prisma, User } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { ROAD_LEVELS, roadMult, roadPayout, type RoadGame, type RoadLevel, type RoadState } from '@fw/shared';
+import { ROAD_LEVELS, roadMult, roadPayout, roadPrizes, type RoadGame, type RoadGift, type RoadLevel, type RoadState } from '@fw/shared';
 import { CurrentUser, UserGuard } from '../auth/guards';
 import { Errors } from '../common/errors';
 import { KeyedMutex } from '../common/mutex';
@@ -18,11 +18,12 @@ const Start = z.object({
   level: z.enum(Object.keys(ROAD_LEVELS) as [RoadLevel, ...RoadLevel[]]),
   amount: z.number().int().positive(),
   fee: z.number().min(0).max(100),
+  gift: z.string().min(1).max(64).optional(),
 });
 const Step = z.object({ key, id: z.string().min(1).max(64), step: z.number().int().positive() });
 const Cash = z.object({ key, id: z.string().min(1).max(64) });
 
-type Game = Required<RoadGame> & { key: string };
+type Game = RoadGame & Required<Pick<RoadGame, 'seed' | 'crash'>> & { key: string };
 type Saved = { game: Game | null; history: RoadState['history'] };
 type Tx = Prisma.TransactionClient;
 
@@ -51,12 +52,11 @@ export class RoadController {
       if (!road.enabled) throw Errors.validation('Игра временно выключена');
       if (bet.fee !== road.feePercent) throw Errors.validation('Множители обновились. Проверьте ставку');
       if (bet.amount < road.minBet || bet.amount > road.maxBet) throw Errors.validation(`Ставка от ${road.minBet} до ${road.maxBet} звёзд`);
-      const debit = await tx.user.updateMany({ where: { id: user.id, coins: { gte: bet.amount } }, data: { coins: { decrement: bet.amount } } });
-      if (!debit.count) throw Errors.validation('Недостаточно звёзд');
+      const stake = await this.take(tx, user, bet.amount, bet.gift);
       const seed = newSeed();
       saved.game = {
         id: randomUUID(), key: bet.key, level: bet.level, amount: bet.amount, fee: bet.fee,
-        steps: 0, status: 'ACTIVE', payout: 0, seed, hash: hashSeed(seed), crash: roadCrash(seed, bet.level),
+        steps: 0, status: 'ACTIVE', payout: 0, stake, prizes: roadPrizes(bet.level, bet.amount, bet.fee, road.giftPrizes ? await this.gifts(tx) : []), seed, hash: hashSeed(seed), crash: roadCrash(seed, bet.level),
       };
       await this.audit(tx, user, 'ROAD_BET', saved.game);
     });
@@ -101,19 +101,57 @@ export class RoadController {
   private async pay(tx: Tx, user: User, saved: Saved, game: Game) {
     game.status = 'WON';
     game.payout = roadPayout(game.amount, roadMult(game.level, game.steps, game.fee));
-    await tx.user.update({ where: { id: user.id }, data: { coins: { increment: game.payout } } });
+    const gift = await this.give(tx, user, game);
+    game.won = { gift, coins: game.payout - (gift?.value ?? 0) };
+    await tx.user.update({ where: { id: user.id }, data: { coins: { increment: game.won.coins } } });
     await this.finish(tx, user, saved, game);
+  }
+
+  /** Списать ставку: звёзды с баланса или подарок по его цене. */
+  private async take(tx: Tx, user: User, amount: number, itemId?: string): Promise<RoadGift | undefined> {
+    if (!itemId) {
+      const debit = await tx.user.updateMany({ where: { id: user.id, coins: { gte: amount } }, data: { coins: { decrement: amount } } });
+      if (!debit.count) throw Errors.validation('Недостаточно звёзд');
+      return undefined;
+    }
+    const used = await tx.inventoryItem.updateMany({
+      where: { id: itemId, userId: user.id, status: 'OWNED', prize: { coinValue: amount } },
+      data: { status: 'EXCHANGED_COINS' },
+    });
+    if (!used.count) throw Errors.validation('Подарок недоступен или его цена изменилась');
+    const item = await tx.inventoryItem.findUniqueOrThrow({ where: { id: itemId }, include: { prize: true } });
+    return roadGift(item.prize);
+  }
+
+  private async gifts(db: Pick<Tx, 'prize'>): Promise<RoadGift[]> {
+    const prizes = await db.prize.findMany({ where: WINNABLE, orderBy: [{ coinValue: 'asc' }, { sortOrder: 'asc' }] });
+    return prizes.map(roadGift);
+  }
+
+  /** Подарок полосы в инвентарь. Сняли с выдачи, сменили цену или кончился — null, тогда всё уйдёт звёздами. */
+  private async give(tx: Tx, user: User, game: Game): Promise<RoadGift | null> {
+    const gift = game.prizes[game.steps - 1];
+    if (!gift) return null;
+    const where = { AND: [WINNABLE, { id: gift.id, coinValue: gift.value }] };
+    const prize = await tx.prize.findFirst({ where });
+    if (!prize) return null;
+    if (prize.stock !== null) {
+      const reserved = await tx.prize.updateMany({ where, data: { stock: { decrement: 1 } } });
+      if (!reserved.count) return null;
+    }
+    await tx.inventoryItem.create({ data: { userId: user.id, prizeId: gift.id, source: 'ROAD', idemKey: `road:${game.id}` } });
+    return gift;
   }
 
   private async finish(tx: Tx, user: User, saved: Saved, game: Game) {
     const { id, level, amount, payout, steps, fee } = game;
     const mult = game.status === 'WON' ? roadMult(level, steps, fee) : 0;
-    saved.history = [{ id, level, amount, mult, payout }, ...saved.history].slice(0, 20);
+    saved.history = [{ id, level, amount, mult, payout, gift: game.won?.gift?.name }, ...saved.history].slice(0, 20);
     await this.audit(tx, user, game.status === 'WON' ? 'ROAD_WIN' : 'ROAD_LOSE', game);
   }
 
-  private audit(tx: Tx, user: User, type: string, { id, level, amount, fee, steps, payout, hash }: Game) {
-    return tx.auditEvent.create({ data: { type, userId: user.id, detailsJson: JSON.stringify({ id, level, amount, fee, steps, payout, hash }) } });
+  private audit(tx: Tx, user: User, type: string, { id, level, amount, fee, steps, payout, hash, stake, won }: Game) {
+    return tx.auditEvent.create({ data: { type, userId: user.id, detailsJson: JSON.stringify({ id, level, amount, fee, steps, payout, hash, stakeGift: stake?.id, wonGift: won?.gift?.id }) } });
   }
 
   private change(user: User, fn: (tx: Tx, saved: Saved) => Promise<void>) {
@@ -135,11 +173,14 @@ export class RoadController {
   }
 
   private async view({ game, history }: Saved, coins: number): Promise<RoadState> {
-    const { enabled, feePercent: fee, minBet, maxBet } = await this.settings.get('road');
-    return { enabled, fee, minBet, maxBet, coins, history, game: game && publicGame(game) };
+    const { enabled, feePercent: fee, minBet, maxBet, giftPrizes } = await this.settings.get('road');
+    return { enabled, fee, minBet, maxBet, coins, history, gifts: giftPrizes ? await this.gifts(this.db) : [], game: game && publicGame(game) };
   }
 }
 
+/** Те же подарки, что игрок может взять за звёзды в инвентаре. */
+const WINNABLE = { enabled: true, type: { in: ['REAL', 'VIRTUAL'] }, coinValue: { gt: 0 }, OR: [{ stock: null }, { stock: { gt: 0 } }] };
+const roadGift = (p: { id: string; name: string; imageUrl: string; coinValue: number }): RoadGift => ({ id: p.id, name: p.name, imageUrl: p.imageUrl, value: p.coinValue });
 const rowKey = (user: User) => `road.v1.${user.id}`;
 
 /** Пока партия идёт, seed и полоса с машиной не покидают сервер. */

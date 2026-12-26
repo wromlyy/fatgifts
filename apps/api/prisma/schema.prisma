@@ -228,7 +228,7 @@ model InventoryItem {
   spin      Spin?    @relation(fields: [spinId], references: [id], onDelete: SetNull)
   // status: OWNED | WITHDRAWING | WITHDRAWN | EXCHANGED_COINS | EXCHANGED_SPINS | REVOKED
   status    String   @default("OWNED")
-  // source: SPIN | PURCHASE | ADMIN | EXCHANGE | GIVEAWAY | CAPS
+  // source: SPIN | PURCHASE | ADMIN | EXCHANGE | GIVEAWAY | CAPS | ROAD
   source    String   @default("SPIN")
   // Ключ идемпотентности для покупок/доплат: повторный запрос не создаёт второй подарок.
   idemKey   String?  @unique

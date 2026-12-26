@@ -13,11 +13,18 @@
 .road-levels { margin-top:10px }
 .road .seg-ctl button { min-width:0; font-size:13px }
 .road .seg-ctl button:disabled { opacity:.45 }
-.road-bet { display:grid; grid-template-columns:1fr auto auto auto; gap:6px; align-items:center; margin-top:8px; padding:4px 4px 4px 14px; border-radius:14px; background:var(--section) }
+.road-bet { display:grid; grid-template-columns:1fr repeat(4,auto); gap:6px; align-items:center; margin-top:8px; padding:4px 4px 4px 14px; border-radius:14px; background:var(--section) }
 .road-bet label { display:flex; align-items:center; gap:8px; min-width:0 }
 .road-bet input { width:100%; min-width:0; font-size:20px; font-weight:700; background:none; outline:none }
-.road-bet button { min-width:48px; min-height:44px; padding:0 10px; border-radius:11px; background:var(--section-2); font-size:14px; font-weight:600 }
+.road-bet button { min-width:48px; min-height:44px; padding:0 10px; border-radius:11px; display:grid; place-items:center; background:var(--section-2); font-size:14px; font-weight:600 }
 .road-bet button:disabled, .road-bet input:disabled { opacity:.45 }
+.road .road-swap { color:var(--link); background:var(--btn-tint) }
+.road-gifts { display:flex; align-items:center; gap:6px; margin-top:8px; overflow-x:auto; font-size:13px; color:var(--hint) }
+.road-gifts button { flex:none; min-width:66px; height:66px; padding:4px 6px; display:grid; justify-items:center; align-content:center; gap:1px; border-radius:14px; background:var(--section); border:2px solid transparent; font-size:13px; font-weight:600; color:var(--star-text) }
+.road-gifts button[aria-pressed=true] { background:#153766; border-color:var(--link) }
+.road-actions.active { grid-template-columns:1.3fr 1fr }
+.road-actions.active .btn { padding:0 6px; font-size:16px }
+.road-prize { display:inline-flex; white-space:nowrap; align-items:center; gap:4px; min-height:26px }
 .road-actions { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:8px; margin-top:8px }
 .road-actions .btn { min-height:54px; font-size:17px; line-height:1.15; flex-direction:column; gap:0 }
 .road-actions small { font-size:12px; font-weight:500; opacity:.8 }
@@ -71,16 +78,53 @@
 @keyframes rh-brow { 0%,55%,85%,100% { transform:none } 62%,78% { transform:translateY(-8px) } }
 
 /* Лобби «Игры» */
-.game-card { position:relative; display:block; width:100%; height:176px; margin-top:12px; padding:0; border:0; border-radius:16px; overflow:hidden; text-align:left; color:#fff; cursor:pointer }
+.games { display:grid; gap:12px }
+.game-card { position:relative; display:block; width:100%; height:176px; padding:0; border:0; border-radius:16px; overflow:hidden; text-align:left; color:#fff; cursor:pointer }
 .game-card > svg { position:absolute; inset:0; width:100%; height:100% }
 .game-card .info { position:absolute; left:16px; top:14px; bottom:14px; width:46%; display:flex; flex-direction:column; align-items:flex-start }
 .game-card h2 { margin:0; font-size:24px; font-weight:700; line-height:1.1; letter-spacing:-.01em }
 .game-card p { margin:6px 0 0; font-size:14px; line-height:1.3; color:#dbe4f5 }
 .game-card .go { margin-top:auto; display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0 16px; border-radius:12px; background:#fff; color:#10131f; font-size:15px; font-weight:700 }
 
+/* ПК: поле слева, управление справа */
+@media (min-width:900px) {
+  .main-wide:has(.arena) { max-width:min(94vw, calc(var(--stage)*1.2 + 432px)) !important }
+  /* Поле занимает всю высоту окна, ширина страницы подстраивается под него */
+  .main-wide { --stage:calc(100svh - 230px); max-width:min(94vw, calc(var(--stage)*1.612 + 432px)) !important }
+  .games { grid-template-columns:1fr 1fr; gap:16px }
+  .game-card { height:auto; aspect-ratio:2/1; max-height:56svh; transition:transform .2s, filter .2s }
+  .game-card:hover { transform:translateY(-3px); filter:brightness(1.08) }
+  .game-card .info { left:24px; top:22px; bottom:22px }
+  .game-card h2 { font-size:32px }
+  .game-card p { font-size:16px }
+  .game-card .go { min-height:46px; padding:0 20px; font-size:16px }
+
+  .road-layout { display:grid; grid-template-columns:minmax(0,1fr) 380px; grid-template-rows:auto 1fr; column-gap:20px }
+  .road-stage { grid-area:1/1/3/2; align-self:start }
+  .road-line { margin:0; font-size:16px }
+  .road-panel { display:flex; flex-direction:column; gap:14px; padding:16px; margin-top:8px; align-self:start; border-radius:16px; background:#131316 }
+  .road-panel > * { margin-top:0 }
+  .road .road-levels { grid-auto-flow:row; grid-template-columns:1fr 1fr }
+  .road .seg-ctl button { font-size:15px }
+  .road-bet { grid-template-columns:repeat(4,1fr) }
+  .road-bet label { grid-column:1/-1; min-height:44px; padding-right:10px }
+  .road-bet { padding:4px; gap:6px }
+  .road-bet label { padding-left:10px }
+  .road-gifts { flex-wrap:wrap; max-height:220px; overflow-y:auto }
+  .road-gifts button { min-width:72px }
+  .road-actions.active { grid-auto-flow:row; grid-template-columns:1fr }
+  .road-actions .btn { min-height:62px; font-size:18px }
+  .road button:not(:disabled) { cursor:pointer }
+  .road-bet button:not(:disabled):hover, .road-gifts button:hover, .road-cash:not(:disabled):hover { filter:brightness(1.15) }
+
+  .arena { max-width:calc(var(--stage)*1.2 + 400px); margin:auto; display:grid; grid-template-columns:minmax(0,1fr) 380px; grid-template-rows:repeat(8,auto) 1fr; column-gap:20px }
+  .arena > * { grid-column:2 }
+  .arena > header { grid-column:1/-1 }
+  .arena > .arena-stage { grid-area:2/1/-1/2; align-self:start }
+}
 :root.lite .road-car { display:none }
 :root.lite :is(.road-pulse, [class^='rh-']) { animation:none }
-@media (max-height:740px) { .road-stage { max-width:35svh; margin:auto } }
+@media (max-height:740px) and (max-width:899px) { .road-stage { max-width:35svh; margin:auto } }
 @media (prefers-reduced-motion:reduce) {
   .road-car, .road-stop { display:none }
   .road-camera, .road-hero { transition:none }

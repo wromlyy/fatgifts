@@ -3,7 +3,7 @@
  * Никаких реальных данных и платежей. В интерфейсе показывается метка «Демо».
  * Структуры совпадают с DTO из @fw/shared.
  */
-import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, ROAD_LEVELS, roadMult, roadPayout, roadRisk, type ArenaState, type RoadLevel, type RoadState } from '@fw/shared';
+import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, ROAD_LEVELS, roadMult, roadPayout, roadPrizes, roadRisk, type ArenaState, type RoadGift, type RoadLevel, type RoadState } from '@fw/shared';
 import type {
   ChannelGateDto,
   FeedItemDto,
@@ -403,15 +403,20 @@ function demoArena(bet?: Record<string, string>) {
   return structuredClone({ ...arena, now });
 }
 
+const roadGift = (p: PrizeDto): RoadGift => ({ id: p.id, name: p.name, imageUrl: p.imageUrl, value: p.coinValue });
+const roadGifts = Object.values(prizes).filter((p) => p.type === 'REAL').map(roadGift).sort((a, b) => a.value - b.value);
 const road: Pick<RoadState, 'game' | 'history'> = { game: null, history: [] };
-const roadView = (): RoadState => structuredClone({ ...road, enabled: true, fee: 5, minBet: 10, maxBet: 500, coins: state.coins });
+const roadView = (): RoadState => structuredClone({ ...road, enabled: true, fee: 5, minBet: 10, maxBet: 500, coins: state.coins, gifts: roadGifts });
 function demoRoad(path: string, b: Record<string, string>) {
   const g = road.game;
   if (path === '/road/start') {
     const amount = Number(b.amount);
-    if (state.coins < amount || g?.status === 'ACTIVE') throw new ApiError(400, 'VALIDATION', 'Недостаточно звёзд');
-    state.coins -= amount;
-    road.game = { id: b.key, level: b.level as RoadLevel, amount, fee: 5, steps: 0, status: 'ACTIVE', payout: 0, hash: 'демо' };
+    const i = b.gift ? state.inventory.findIndex((x) => x.id === b.gift && x.status === 'OWNED' && x.prize.coinValue === amount) : -1;
+    if ((b.gift ? i < 0 : state.coins < amount) || g?.status === 'ACTIVE') throw new ApiError(400, 'VALIDATION', 'Ставка недоступна');
+    const stake = b.gift ? roadGift(state.inventory.splice(i, 1)[0].prize) : undefined;
+    if (!stake) state.coins -= amount;
+    const level = b.level as RoadLevel;
+    road.game = { id: b.key, level, amount, fee: 5, steps: 0, status: 'ACTIVE', payout: 0, stake, prizes: roadPrizes(level, amount, 5, roadGifts), hash: 'демо' };
     return roadView();
   }
   if (!g || g.status !== 'ACTIVE') return roadView();
@@ -422,7 +427,11 @@ function demoRoad(path: string, b: Record<string, string>) {
   if (g.status === 'ACTIVE') return roadView();
   const mult = g.status === 'WON' ? roadMult(g.level, g.steps, g.fee) : 0;
   g.payout = roadPayout(g.amount, mult);
-  state.coins += g.payout;
-  road.history = [{ id: g.id, level: g.level, amount: g.amount, mult, payout: g.payout }, ...road.history].slice(0, 20);
+  const gift = g.status === 'WON' ? g.prizes[g.steps - 1] : null;
+  if (g.status === 'WON') g.won = { gift, coins: g.payout - (gift?.value ?? 0) };
+  state.coins += g.won?.coins ?? 0;
+  const prize = gift && Object.values(prizes).find((p) => p.id === gift.id);
+  if (prize) state.inventory.unshift({ id: `road-${g.id}`, status: 'OWNED', createdAt: new Date().toISOString(), prize });
+  road.history = [{ id: g.id, level: g.level, amount: g.amount, mult, payout: g.payout, gift: gift?.name }, ...road.history].slice(0, 20);
   return roadView();
 }

@@ -1,11 +1,10 @@
 import { useMemo, type CSSProperties } from 'react';
-import { ROAD_LEVELS, roadMult, roadPayout, type RoadGame, type RoadLevel } from '@fw/shared';
+import { ROAD_LEVELS, roadMult, roadPayout, roadPrizes, type RoadGame, type RoadGift, type RoadLevel } from '@fw/shared';
 import { RoadCar } from './RoadCar';
 import { RoadHero } from './RoadHero';
 
 const LANE = 92;
 const CURB = 114;
-const WIDTH = 390;
 const HEIGHT = 356;
 const HATCH = 200;
 const HERO_SCALE = 0.193;
@@ -45,12 +44,18 @@ function Bush({ x, y, s = 1, flowers }: { x: number; y: number; s?: number; flow
     <g transform={`translate(${x} ${y}) scale(${s})`}>
       <path d="M-26 14Q-36 4 -26 -7Q-25 -22 -10 -21Q2 -32 14 -21Q28 -20 27 -5Q36 6 25 14Q12 24 0 18Q-14 24 -26 14Z" fill="#2f9e63" {...outline} />
       <path d="M-19 -5Q-16 -15 -6 -14M3 -20Q11 -19 14 -12M-12 7Q-5 11 2 7" fill="none" stroke="#6fd596" strokeWidth="3.5" strokeLinecap="round" />
-      {flowers && [[-14, 0], [8, -8], [15, 7], [-1, 6]].map(([cx, cy]) => (
-        <g key={cx}>
-          <circle cx={cx} cy={cy} r="4.6" fill={flowers} />
-          <circle cx={cx} cy={cy} r="1.7" fill="#fff3b0" />
-        </g>
-      ))}
+      {flowers &&
+        [
+          [-14, 0],
+          [8, -8],
+          [15, 7],
+          [-1, 6],
+        ].map(([cx, cy]) => (
+          <g key={cx}>
+            <circle cx={cx} cy={cy} r="4.6" fill={flowers} />
+            <circle cx={cx} cy={cy} r="1.7" fill="#fff3b0" />
+          </g>
+        ))}
     </g>
   );
 }
@@ -87,22 +92,42 @@ function Barrier() {
         </g>
       ))}
       <rect x="-41" y="-10" width="82" height="23" rx="6" fill="#f4f6fb" {...outline} />
-      {[-31, -7, 17].map((x) => <path key={x} d={`M${x} -8.7h13l-9 20.4h-13Z`} fill="#e8505f" />)}
-      {[-30, 30].map((x) => <circle key={x} cx={x} cy="-16" r="6.5" fill="#ffc93c" {...outline} />)}
+      {[-31, -7, 17].map((x) => (
+        <path key={x} d={`M${x} -8.7h13l-9 20.4h-13Z`} fill="#e8505f" />
+      ))}
+      {[-30, 30].map((x) => (
+        <circle key={x} cx={x} cy="-16" r="6.5" fill="#ffc93c" {...outline} />
+      ))}
     </g>
   );
 }
 
-function Token({ payout, big }: { payout: number; big: boolean }) {
+function Star() {
+  return (
+    <>
+      <path d="M0 -17L5.2 -6.2L17 -4.6L8.4 3.6L10.6 15.4L0 9.6L-10.6 15.4L-8.4 3.6L-17 -4.6L-5.2 -6.2Z" fill="#ffc23c" stroke="#ffc23c" strokeWidth="4" strokeLinejoin="round" />
+      <path d="M-11 -4L-4.5 -5L-1 -12" fill="none" stroke="#fff3c4" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  );
+}
+
+function Token({ payout, big, gift }: { payout: number; big: boolean; gift: RoadGift | null }) {
   const text = stars(payout);
   return (
     <g>
       <circle cy="4" r="31" fill="#0004" />
       <circle r="31" fill="url(#road-token)" stroke={big ? '#ffc93c' : '#7c89b5'} strokeWidth="3" />
-      <path className="road-star" d="M0 -17L5.2 -6.2L17 -4.6L8.4 3.6L10.6 15.4L0 9.6L-10.6 15.4L-8.4 3.6L-17 -4.6L-5.2 -6.2Z" fill="#ffc23c" stroke="#ffc23c" strokeWidth="4" strokeLinejoin="round" />
-      <path d="M-11 -4L-4.5 -5L-1 -12" fill="none" stroke="#fff3c4" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      {gift ? (
+        <image href={gift.imageUrl} x="-25" y="-25" width="50" height="50" onError={(e) => e.currentTarget.setAttribute('href', './prizes/gift.svg')}>
+          <title>{gift.name}</title>
+        </image>
+      ) : (
+        <Star />
+      )}
       <rect x="-38" y="37" width="76" height="24" rx="12" fill="#161a2e" stroke="#3a4166" strokeWidth="1.5" />
-      <text y="53.5" textAnchor="middle" fill="#fff" fontWeight="700" fontSize={text.length > 6 ? 12 : 14}>{text} <tspan fill="#ffc93c">★</tspan></text>
+      <text y="53.5" textAnchor="middle" fill="#fff" fontWeight="700" fontSize={text.length > 6 ? 12 : 14}>
+        {text} <tspan fill="#ffc93c">★</tspan>
+      </text>
     </g>
   );
 }
@@ -111,28 +136,34 @@ interface Props {
   level: RoadLevel;
   fee: number;
   amount: number;
+  /** Подарки, доступные сейчас; у начатой партии набор свой. */
+  gifts: RoadGift[];
+  /** Широкое поле для ПК: видно больше полос. */
+  wide: boolean;
   /** null — стартовая расстановка до ставки. */
   game: RoadGame | null;
   onStep?(): void;
 }
 
-export function RoadBoard({ level, fee, amount, game, onStep }: Props) {
+export function RoadBoard({ level, fee, amount, gifts, wide, game, onStep }: Props) {
+  const WIDTH = wide ? CURB + LANE * 5 : 390;
   const { lanes } = ROAD_LEVELS[level];
   const steps = game?.steps ?? 0;
   const lost = game?.status === 'LOST';
   const hero = lost ? steps + 1 : steps;
   const finish = CURB + LANE * lanes;
-  const camera = hero ? Math.min(finish + CURB - WIDTH, Math.max(0, laneX(hero) - 134)) : 0;
-  const cells = useMemo(
-    () => Array.from({ length: lanes }, (_, i) => ({ lane: i + 1, mult: roadMult(level, i + 1, fee) })),
-    [level, lanes, fee],
-  );
+  const camera = hero ? Math.min(finish + CURB - WIDTH, Math.max(0, laneX(hero) - WIDTH * 0.34)) : 0;
+  const cells = useMemo(() => Array.from({ length: lanes }, (_, i) => ({ lane: i + 1, mult: roadMult(level, i + 1, fee) })), [level, lanes, fee]);
+  const prizes = useMemo(() => game?.prizes ?? roadPrizes(level, amount, fee, gifts), [game?.prizes, level, amount, fee, gifts]);
   const next = !game || game.status === 'ACTIVE' ? steps + 1 : 0;
 
   return (
     <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="road-board" role="img" aria-label={`Дорога: пройдено полос ${steps} из ${lanes}`}>
       <defs>
-        <radialGradient id="road-token" cx=".4" cy=".3"><stop stopColor="#454f80" /><stop offset="1" stopColor="#1e2340" /></radialGradient>
+        <radialGradient id="road-token" cx=".4" cy=".3">
+          <stop stopColor="#454f80" />
+          <stop offset="1" stopColor="#1e2340" />
+        </radialGradient>
       </defs>
       <g className="road-camera" style={{ transform: `translateX(${-camera}px)` }}>
         <rect width={finish + CURB} height={HEIGHT} fill="#272c4a" />
@@ -152,7 +183,9 @@ export function RoadBoard({ level, fee, amount, game, onStep }: Props) {
 
         <Pavement x={finish + 7} width={CURB - 7} />
         <rect x={finish} width="7" height={HEIGHT} fill="#d9deea" />
-        {Array.from({ length: 26 }, (_, i) => <rect key={i} x={finish + 14 + (i % 2) * 12} y={i * 14} width="12" height="14" fill={INK} opacity=".85" />)}
+        {Array.from({ length: 26 }, (_, i) => (
+          <rect key={i} x={finish + 14 + (i % 2) * 12} y={i * 14} width="12" height="14" fill={INK} opacity=".85" />
+        ))}
         <path d={`M${finish + 60} 262V90`} stroke="#5b617c" strokeWidth="6" strokeLinecap="round" />
         <path d={`M${finish + 63} 92Q${finish + 82} 80 ${finish + 104} 94V132Q${finish + 82} 118 ${finish + 63} 130Z`} fill="#19a974" {...outline} />
         <Bush x={finish + 74} y={300} flowers="#ff7b9c" />
@@ -172,9 +205,21 @@ export function RoadBoard({ level, fee, amount, game, onStep }: Props) {
                 <ellipse rx="21" ry="20" fill="none" stroke="#525a88" strokeWidth="8" strokeDasharray="9 6" />
                 <ellipse rx="9" ry="8" fill="#525a88" />
               </g>
-              <g transform="translate(0 82)">{done ? <g transform="translate(0 16)"><Barrier /></g> : <g transform="translate(0 -26)"><Token payout={roadPayout(amount, mult)} big={mult >= 1000} /></g>}</g>
+              <g transform="translate(0 82)">
+                {done ? (
+                  <g transform="translate(0 16)">
+                    <Barrier />
+                  </g>
+                ) : (
+                  <g transform="translate(0 -26)">
+                    <Token payout={roadPayout(amount, mult)} big={mult >= 1000} gift={prizes[lane - 1]} />
+                  </g>
+                )}
+              </g>
               <rect className={hit ? 'road-late' : undefined} x="-37" y="252" width="74" height="31" rx="10" fill={hit ? '#c33b3b' : done ? '#1f8f45' : active ? '#1f74db' : '#3a4168'} />
-              <text y="273" textAnchor="middle" fill="#fff" fontWeight="700" fontSize={label.length > 6 ? 13 : 15}>{label}</text>
+              <text y="273" textAnchor="middle" fill="#fff" fontWeight="700" fontSize={label.length > 6 ? 13 : 15}>
+                {label}
+              </text>
             </g>
           );
         })}
@@ -186,26 +231,34 @@ export function RoadBoard({ level, fee, amount, game, onStep }: Props) {
           const style: CSSProperties = { animationDuration: `${duration}s`, animationDelay: `${-((lane * 29) % 80) / 10 - 1.6}s` };
           return (
             <g key={`${level}-${lane}`} transform={`translate(${laneX(lane)} 0)`} pointerEvents="none">
-              <g className="road-car" style={style}><RoadCar variant={lane * 5 + level.length} /></g>
+              <g className="road-car" style={style}>
+                <RoadCar variant={lane * 5 + level.length} />
+              </g>
             </g>
           );
         })}
         {/* Машина упирается в свежую перегородку */}
         {steps > 0 && !lost && game?.status === 'ACTIVE' && steps % 2 === 0 && (
           <g key={`stop-${steps}`} transform={`translate(${laneX(steps)} 0)`} pointerEvents="none">
-            <g className="road-stop"><RoadCar variant={steps + 1} /></g>
+            <g className="road-stop">
+              <RoadCar variant={steps + 1} />
+            </g>
           </g>
         )}
 
         <g className="road-hero" style={{ transform: `translate(${hero ? laneX(hero) : 62}px, ${HATCH + 38}px)` }} pointerEvents="none">
           <ellipse className={lost ? 'road-gone' : undefined} rx="26" ry="6" fill="#0006" />
           <g key={`${game?.id}-${hero}`} className={lost ? 'road-hit' : hero ? 'road-hop' : undefined}>
-            <g transform={`scale(${HERO_SCALE}) translate(-334 -634)`}><RoadHero /></g>
+            <g transform={`scale(${HERO_SCALE}) translate(-334 -634)`}>
+              <RoadHero />
+            </g>
           </g>
         </g>
         {lost && (
           <g key={game.id} transform={`translate(${laneX(hero)} 0)`} pointerEvents="none">
-            <g className="road-crash"><RoadCar variant={hero * 5 + level.length} /></g>
+            <g className="road-crash">
+              <RoadCar variant={hero * 5 + level.length} />
+            </g>
           </g>
         )}
       </g>
