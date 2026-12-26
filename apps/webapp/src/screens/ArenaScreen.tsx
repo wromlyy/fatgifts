@@ -20,7 +20,8 @@ function refresh() {
 
 export function ArenaScreen() {
   const query = useQuery({ queryKey, queryFn: () => get<ArenaState>('/arena'), staleTime: 0,
-    refetchInterval: 1100, refetchOnWindowFocus: true, gcTime: 0 });
+    // Банк пуст — спешить некуда; пошёл отсчёт — следим каждую секунду.
+    refetchInterval: (q) => (q.state.data && !q.state.data.closes ? 2500 : 1100), refetchOnWindowFocus: true, gcTime: 0 });
   const me = useMe().data;
   const inv = useInventory();
   const toast = useApp(s => s.toast);

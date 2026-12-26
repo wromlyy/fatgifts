@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import type { Captcha, User } from '@prisma/client';
 import { CaptchaChallengeDto, CaptchaKind, CaptchaTrigger, isOneOf } from '@fw/shared';
 import { PrismaService } from '../prisma/prisma.service';
@@ -81,23 +82,21 @@ export class CaptchaService {
       ? { question: generated.question, options: generated.options?.map((o) => ({ id: o.id })), buttons: generated.buttons }
       : {};
 
-    const created = await this.prisma.captcha.create({
+    const id = randomUUID();
+    const captcha = await this.prisma.captcha.create({
       data: {
+        id,
         userId: user.id,
         kind,
         trigger,
         channel,
         tokenHash: sha256(token),
-        answerHash: 'pending',
+        answerHash: generated ? this.answerHash(id, generated.answer) : 'turnstile',
         publicJson: JSON.stringify(publicData),
         attemptsLeft: cfg.attempts,
         minSolveMs: cfg.minSolveMs,
         expiresAt,
       },
-    });
-    const captcha = await this.prisma.captcha.update({
-      where: { id: created.id },
-      data: { answerHash: generated ? this.answerHash(created.id, generated.answer) : 'turnstile' },
     });
 
     const dto: CaptchaChallengeDto = {

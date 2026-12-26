@@ -1,6 +1,6 @@
 import { Body, Controller, Get, MessageEvent, Param, Post, Query, Res, Sse, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
-import { Observable, interval, map, merge } from 'rxjs';
+import { Observable, interval, map, merge, share } from 'rxjs';
 import { z } from 'zod';
 import type { User } from '@prisma/client';
 import { CaptchaTrigger, isOneOf } from '@fw/shared';
@@ -122,7 +122,7 @@ export class GameController {
 
   @Get('inventory')
   async inv(@CurrentUser() user: User) {
-    const [items, catalog, economy] = await Promise.all([this.inventory.list(user.id), this.inventory.catalog(), this.settings.get('economy')]);
+    const [items, catalog, economy] = await Promise.all([this.inventory.list(user.id), this.inventory.catalog.get(), this.settings.get('economy')]);
     return { coins: user.coins, items, catalog, coinsPerStar: economy.coinsPerStar, coinsPerExchangeSpin: economy.coinsPerExchangeSpin };
   }
 
@@ -301,9 +301,11 @@ export class PublicController {
     // keep-alive каждые 25 с, чтобы прокси не рвали соединение
     return merge(
       this.feed.stream.pipe(map((item) => ({ type: 'win', data: item }) as MessageEvent)),
-      interval(25_000).pipe(map(() => ({ type: 'ping', data: '' }) as MessageEvent)),
+      this.ping,
     );
   }
+
+  private readonly ping = interval(25_000).pipe(map(() => ({ type: 'ping', data: '' }) as MessageEvent), share());
 
   /** Фоновые премиум-эмодзи: список и параметры раскладки. */
   @Get('decor')

@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { KvService } from '../common/kv.service';
 import { AuditService } from '../common/audit.service';
+import { Cached } from '../common/cached';
 import { EventsService } from '../common/events.service';
 import { addDays, parseJson, subnetOf } from '../common/util';
 
@@ -45,6 +46,8 @@ export class RiskService {
     private readonly audit: AuditService,
     private readonly events: EventsService,
   ) {}
+
+  private readonly blacklist = new Cached(5_000, async () => parseJson<string[]>((await this.prisma.setting.findUnique({ where: { key: 'risk.blacklist' } }))?.value, []));
 
   /** Оценка возраста Telegram-аккаунта по диапазону user_id (эвристика, только сигнал). */
   static telegramAgeSignal(telegramId: string): RiskSignal | null {
@@ -111,13 +114,14 @@ export class RiskService {
     const ip = ctx.ip === undefined ? user.lastIp : ctx.ip;
     if (ip) {
       const since = addDays(now, -1);
+      // Нужен только факт превышения порога: у мобильных операторов за одним IP тысячи игроков.
       const [sameIp, sameSubnet] = await Promise.all([
-        this.prisma.deviceFingerprint.groupBy({ by: ['userId'], where: { ip, lastSeenAt: { gte: since } } }),
-        this.prisma.deviceFingerprint.groupBy({ by: ['userId'], where: { subnet: subnetOf(ip) ?? '-', lastSeenAt: { gte: since } } }),
+        this.prisma.deviceFingerprint.groupBy({ by: ['userId'], where: { ip, lastSeenAt: { gte: since } }, orderBy: { userId: 'asc' }, take: 6 }),
+        this.prisma.deviceFingerprint.groupBy({ by: ['userId'], where: { subnet: subnetOf(ip) ?? '-', lastSeenAt: { gte: since } }, orderBy: { userId: 'asc' }, take: 16 }),
       ]);
       if (sameIp.length > 5) signals.push({ name: 'ip_many_accounts', points: 10, device: true });
       if (sameSubnet.length > 15) signals.push({ name: 'subnet_many_accounts', points: 10, device: true });
-      const blacklist = parseJson<string[]>((await this.prisma.setting.findUnique({ where: { key: 'risk.blacklist' } }))?.value, []);
+      const blacklist = await this.blacklist.get();
       const sub = subnetOf(ip);
       if (blacklist.some((b) => b === ip || b === sub || (b.endsWith('.') && ip.startsWith(b)))) {
         signals.push({ name: 'ip_blacklisted_or_datacenter', points: 30, device: true });
@@ -184,7 +188,9 @@ export class RiskService {
         data.banReason = 'Автоматическая блокировка антифрод-системой';
       }
     }
-    await this.prisma.user.update({ where: { id: user.id }, data });
+    // Скор не изменился — не переписываем профиль на каждую крутку.
+    const fresh = user.riskUpdatedAt && Date.now() - user.riskUpdatedAt.getTime() < 10 * 60_000;
+    if (a.decision !== 'ALLOW' || user.riskScore !== a.score || !fresh) await this.prisma.user.updateMany({ where: { id: user.id }, data });
 
     if (a.decision === 'ALLOW') return;
     await this.prisma.riskEvent.create({

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Payment, User } from '@prisma/client';
 import { STARS_CURRENCY, StarPackageDto } from '@fw/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { Cached } from '../common/cached';
 import { TelegramService } from '../telegram/telegram.service';
 import { SettingsService } from '../settings/settings.service';
 import { EventsService } from '../common/events.service';
@@ -39,14 +40,18 @@ export class PaymentsService {
     private readonly inventory: InventoryService,
   ) {}
 
-  async packages(): Promise<StarPackageDto[]> {
+  packages(): Promise<StarPackageDto[]> {
+    return this.packageList.get();
+  }
+
+  private readonly packageList = new Cached<StarPackageDto[]>(5_000, async () => {
     const now = new Date();
     const list = await this.prisma.starPackage.findMany({
       where: { enabled: true, AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: now } }] }, { OR: [{ validTo: null }, { validTo: { gt: now } }] }] },
       orderBy: { sortOrder: 'asc' },
     });
     return list.map((p) => ({ id: p.id, title: p.title, spins: p.spins, bonusSpins: p.bonusSpins, coins: p.coins, priceStars: p.priceStars, badge: p.badge, isPromo: p.isPromo }));
-  }
+  });
 
   private async invoiceLink(payment: Payment, title: string, description: string): Promise<string> {
     if (!this.telegram.enabled) throw new AppError('BOT_DISABLED', 'Платежи недоступны', 503);

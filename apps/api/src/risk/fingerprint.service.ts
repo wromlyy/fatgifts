@@ -58,14 +58,13 @@ export class FingerprintService {
       },
       update: { ip, subnet: subnetOf(ip), lastSeenAt: now, seenCount: { increment: 1 }, userAgent: c.userAgent },
     });
+    const deviceChanged = Boolean(prev.lastDeviceHash && prev.lastDeviceHash !== hash);
+    const ipChanged = Boolean(prev.lastIp && ip && subnetOf(prev.lastIp) !== subnetOf(ip));
     if (prev.lastDeviceHash !== hash || prev.lastIp !== ip) {
-      await this.prisma.user.update({ where: { id: userId }, data: { lastDeviceHash: hash, lastIp: ip } });
+      // Смена устройства/IP — повторная капча.
+      await this.prisma.user.updateMany({ where: { id: userId }, data: { lastDeviceHash: hash, lastIp: ip, ...(deviceChanged || ipChanged ? { captchaRequired: true } : {}) } });
     }
-    return {
-      hash,
-      deviceChanged: Boolean(prev.lastDeviceHash && prev.lastDeviceHash !== hash),
-      ipChanged: Boolean(prev.lastIp && ip && subnetOf(prev.lastIp) !== subnetOf(ip)),
-    };
+    return { hash, deviceChanged, ipChanged };
   }
 
   /** Связи аккаунта: общие устройства и IP (карта связей в админке). */

@@ -283,7 +283,7 @@ export class BotService implements OnApplicationBootstrap, OnApplicationShutdown
       await this.kv.set(BOT_CAPTCHA_KEY(user.id), issued.token, Math.ceil((issued.captcha.expiresAt.getTime() - Date.now()) / 1000));
       await this.kv.del(`capbot:seq:${user.id}`);
       const caption = fill(await this.settings.text('bot.captchaPrompt'), { attempts: issued.captcha.attemptsLeft });
-      const png = issued.generated?.image ? svgToPng(issued.generated.image) : null;
+      const png = issued.generated?.image ? await svgToPng(issued.generated.image) : null;
       let keyboard: InlineKeyboard | undefined;
       if (issued.generated?.buttons) {
         keyboard = new InlineKeyboard();

@@ -20,7 +20,7 @@ export class HealthController {
     const checks: Record<string, 'ok' | 'fail' | 'skip'> = {};
 
     try {
-      await this.prisma.$queryRawUnsafe('SELECT 1');
+      await this.prisma.reader.$queryRawUnsafe('SELECT 1');
       checks.database = 'ok';
     } catch {
       checks.database = 'fail';

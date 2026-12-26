@@ -9,6 +9,7 @@ import { randomToken } from '../common/crypto';
 import { addDays, dayKey, yesterdayKey } from '../common/util';
 import { CampaignsService } from './campaigns.service';
 import { AuditService } from '../common/audit.service';
+import { Cached } from '../common/cached';
 import { resolveAdmin } from '../admin/admin-auth';
 
 export interface TelegramProfile {
@@ -151,12 +152,20 @@ export class PlayerService {
     return { chance, boostedLeft, activeFriends };
   }
 
+  /** Сколько игроков сделало столько-то круток: один обход индекса в минуту вместо двух на каждый запрос профиля. */
+  private readonly spinTotals = new Cached(60_000, async () => {
+    const rows = await this.prisma.user.groupBy({ by: ['totalSpins'], _count: { _all: true }, orderBy: { totalSpins: 'asc' } });
+    return rows.map((r) => ({ spins: r.totalSpins, users: r._count._all }));
+  });
+
   async percentile(user: User): Promise<number> {
-    const [below, total] = await Promise.all([
-      this.prisma.user.count({ where: { totalSpins: { lt: user.totalSpins } } }),
-      this.prisma.user.count(),
-    ]);
-    return total > 1 ? Math.floor((below / (total - 1)) * 100) : 100;
+    let below = 0;
+    let total = 0;
+    for (const { spins, users } of await this.spinTotals.get()) {
+      if (spins < user.totalSpins) below += users;
+      total += users;
+    }
+    return total > 1 ? Math.min(100, Math.floor((below / (total - 1)) * 100)) : 100;
   }
 
   async me(userOrId: User | string): Promise<MeDto> {

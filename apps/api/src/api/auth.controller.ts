@@ -69,8 +69,6 @@ export class AuthController {
       deviceHash = rec.hash;
       if (rec.deviceChanged || rec.ipChanged) {
         extra.push({ name: rec.deviceChanged ? 'device_changed' : 'ip_changed', points: 5, device: true });
-        // Смена устройства/IP — повторная капча.
-        await this.prisma.user.update({ where: { id: user.id }, data: { captchaRequired: true } });
       }
     }
     await this.ipGuard.onLogin(user, ip, deviceHash);

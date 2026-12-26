@@ -3,6 +3,7 @@ import type { User } from '@prisma/client';
 import { InventoryItemDto } from '@fw/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { Cached } from '../common/cached';
 import { KeyedMutex, MutexBusyError } from '../common/mutex';
 import { Errors } from '../common/errors';
 import { prizeDto } from './wheel.service';
@@ -37,13 +38,13 @@ export class InventoryService {
   }
 
   /** Каталог копилки: подарки, которые можно забрать за звёзды. */
-  async catalog() {
+  readonly catalog = new Cached(5_000, async () => {
     const prizes = await this.prisma.prize.findMany({
       where: { enabled: true, type: { in: ['REAL', 'VIRTUAL'] }, coinValue: { gt: 0 } },
       orderBy: [{ coinValue: 'asc' }, { sortOrder: 'asc' }],
     });
     return prizes.map(prizeDto);
-  }
+  });
 
   async exchangeForCoins(user: User, itemId: string) {
     return this.locked(user.id, async () => {

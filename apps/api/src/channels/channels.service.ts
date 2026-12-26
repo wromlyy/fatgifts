@@ -7,6 +7,7 @@ import { TelegramService } from '../telegram/telegram.service';
 import { KvService } from '../common/kv.service';
 import { EventsService } from '../common/events.service';
 import { AuditService } from '../common/audit.service';
+import { Cached } from '../common/cached';
 
 export type GateMode = 'ENTRY' | 'SPIN' | 'WITHDRAWAL';
 
@@ -33,7 +34,14 @@ export class ChannelsService {
   /** Каналы, применимые к режиму: ENTRY нужен всегда; SPIN — также ENTRY; WITHDRAWAL — все. */
   async channelsFor(mode: GateMode): Promise<RequiredChannel[]> {
     const modes = mode === 'ENTRY' ? ['ENTRY'] : mode === 'SPIN' ? ['ENTRY', 'SPIN'] : ['ENTRY', 'SPIN', 'WITHDRAWAL'];
-    return this.prisma.requiredChannel.findMany({ where: { enabled: true, mode: { in: modes } }, orderBy: { sortOrder: 'asc' } });
+    return (await this.enabled.get()).filter((c) => modes.includes(c.mode));
+  }
+
+  private readonly enabled = new Cached<RequiredChannel[]>(5_000, () => this.prisma.requiredChannel.findMany({ where: { enabled: true }, orderBy: { sortOrder: 'asc' } }));
+
+  /** Список каналов изменён в админке. */
+  invalidate() {
+    this.enabled.invalidate();
   }
 
   /** Проверка членства (null — проверить невозможно, у бота нет доступа). */
@@ -52,6 +60,7 @@ export class ChannelsService {
       await this.recordState(channel, user, member);
       if (!channel.botHasAccess) {
         await this.prisma.requiredChannel.update({ where: { id: channel.id }, data: { botHasAccess: true, accessCheckedAt: new Date() } });
+      this.invalidate();
       }
       return member;
     } catch (err) {
@@ -109,6 +118,7 @@ export class ChannelsService {
   async markNoAccess(channel: RequiredChannel, reason: string) {
     if (channel.botHasAccess) {
       await this.prisma.requiredChannel.update({ where: { id: channel.id }, data: { botHasAccess: false, accessCheckedAt: new Date() } });
+      this.invalidate();
       this.events.emit('alert', { kind: 'channel_access', text: `Бот потерял доступ к каналу ${channel.title} (${channel.chatId}): ${reason}. Проверка ОП по нему пропускается.` });
       await this.audit.event('CHANNEL_NO_ACCESS', { channel: channel.chatId, reason }, { severity: 'WARN' });
     }
@@ -166,7 +176,10 @@ export class ChannelsService {
     }
     const need = cfg.matchMode === 'ALL' ? checkable : Math.min(cfg.anyCount, checkable);
     const passed = checkable === 0 || ok >= need;
-    if (passed && channels.length) await this.prisma.user.update({ where: { id: user.id }, data: { channelsOkAt: new Date() } });
+    // Важен сам факт проверки, поэтому отметку обновляем не чаще раза в час, а не на каждую крутку.
+    if (passed && channels.length && !(user.channelsOkAt && Date.now() - user.channelsOkAt.getTime() < 3_600_000)) {
+      await this.prisma.user.updateMany({ where: { id: user.id }, data: { channelsOkAt: new Date() } });
+    }
     return { ok: passed, mode, matchMode: cfg.matchMode, need, channels: result };
   }
 
@@ -180,6 +193,7 @@ export class ChannelsService {
       const ok = m.status === 'administrator' || m.status === 'creator';
       const chat = await this.telegram.raw.getChat({ chat_id: ch.chatId }).catch(() => null);
       await this.prisma.requiredChannel.update({ where: { id: ch.id }, data: { botHasAccess: ok, accessCheckedAt: new Date() } });
+      this.invalidate();
       return { ok, status: m.status, title: (chat as { title?: string } | null)?.title };
     } catch (err) {
       const d = TelegramService.describe(err);

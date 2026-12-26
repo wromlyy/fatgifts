@@ -32,6 +32,8 @@ const total = (r: Round) => r.players.reduce((sum, p) => sum + p.stake, 0);
 export class ArenaController implements OnModuleInit, OnModuleDestroy {
   // Readers share the last committed snapshot. Bets always reread from storage.
   private snapshot?: { until: number; value: string | null };
+  /** Последний сохранённый банк: пока чужая ставка пишется в базу, зрители видят его, а не ждут очередь. */
+  private committed?: Round;
   private lock = new KeyedMutex();
   private timer?: NodeJS.Timeout;
   private logger = new Logger('Arena');
@@ -47,7 +49,9 @@ export class ArenaController implements OnModuleInit, OnModuleDestroy {
 
   @Get()
   @RateLimit({ limit: 100, windowSec: 60 })
-  state(@CurrentUser() user: User) { return this.sync(user); }
+  state(@CurrentUser() user: User) {
+    return this.committed && this.lock.isLocked(key) ? this.view(this.committed, user) : this.sync(user);
+  }
 
   @Post('bet')
   @RateLimit({ limit: 15, windowSec: 60 })
@@ -106,10 +110,13 @@ export class ArenaController implements OnModuleInit, OnModuleDestroy {
         this.snapshot = { until: Date.now() + 3000, value: JSON.stringify(r) };
       }
       if (!r.players.length) r.fee = (await this.settings.get('arena')).feePercent;
-      const { id, closes, winner, history, fee } = r;
-      const players = r.players.map(({ uid, ...p }) => ({ ...p, mine: uid === user?.id }));
-      return { id, closes, winner, history, fee, players, now: Date.now() } satisfies ArenaState;
+      this.committed = r;
+      return this.view(r, user);
     });
+  }
+
+  private view({ id, closes, winner, history, fee, players }: Round, user?: User): ArenaState {
+    return { id, closes, winner, history, fee, players: players.map(({ uid, ...p }) => ({ ...p, mine: uid === user?.id })), now: Date.now() };
   }
 
   private async place(tx: Prisma.TransactionClient, r: Round, user: User, bet: z.infer<typeof Bet>) {

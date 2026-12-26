@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Collectible, Prisma, User } from '@prisma/client';
 import type { CollectibleDto } from '@fw/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { Cached } from '../common/cached';
 import { Errors } from '../common/errors';
 import { KeyedMutex, MutexBusyError } from '../common/mutex';
 import { prizeDto } from './wheel.service';
@@ -19,15 +20,24 @@ export class CollectiblesService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async forUser(userId: string): Promise<CollectibleDto[]> {
-    const [list, owned] = await Promise.all([
+  /** Общая для всех часть: сами коллекции, их награды и что есть на колёсах. */
+  private readonly shared = new Cached(5_000, async () => {
+    const [list, caps] = await Promise.all([
       this.prisma.collectible.findMany({ where: { enabled: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] }),
-      this.prisma.userCollectible.findMany({ where: { userId } }),
+      this.prisma.prize.findMany({ where: { type: 'CAPS', enabled: true, sectors: { some: { enabled: true } } }, select: { collectibleId: true } }),
     ]);
+    const rewards = await this.prisma.prize.findMany({ where: { id: { in: list.map((c) => c.rewardPrizeId).filter(Boolean) as string[] } } });
+    return { list, rewards: new Map(rewards.map((p) => [p.id, p])), onWheel: new Set(caps.map((p) => p.collectibleId ?? 'caps')) };
+  });
+
+  invalidate() {
+    this.shared.invalidate();
+  }
+
+  async forUser(userId: string): Promise<CollectibleDto[]> {
+    const [{ list, rewards, onWheel }, owned] = await Promise.all([this.shared.get(), this.prisma.userCollectible.findMany({ where: { userId } })]);
     const counts = new Map(owned.map((o) => [o.collectibleId, o.count]));
-    const rewards = new Map((await this.prisma.prize.findMany({ where: { id: { in: list.map((c) => c.rewardPrizeId).filter(Boolean) as string[] } } })).map((p) => [p.id, p]));
     // Коллекции, которых нет ни на одном колесе и нет у игрока, не показываем — чтобы не путать.
-    const onWheel = new Set((await this.prisma.prize.findMany({ where: { type: 'CAPS', enabled: true, sectors: { some: { enabled: true } } }, select: { collectibleId: true } })).map((p) => p.collectibleId ?? 'caps'));
     return list
       .filter((c) => onWheel.has(c.id) || (counts.get(c.id) ?? 0) > 0)
       .map((c) => {

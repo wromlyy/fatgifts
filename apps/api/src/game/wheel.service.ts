@@ -3,6 +3,7 @@ import type { Prize, WheelSector } from '@prisma/client';
 import { buildDropTable, PrizeDto, SectorDto, TableEntry } from '@fw/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { Cached } from '../common/cached';
 
 export type SectorWithPrize = WheelSector & { prize: Prize };
 export type WheelKind = 'REGULAR' | 'PREMIUM';
@@ -30,25 +31,25 @@ export function prizeDto(p: Prize): PrizeDto {
  */
 @Injectable()
 export class WheelService {
-  private cache: { at: number; sectors: SectorWithPrize[]; prizes: Prize[] } | null = null;
+  private readonly cache = new Cached<{ sectors: SectorWithPrize[]; prizes: Prize[] }>(5_000, async () => {
+    const [sectors, prizes] = await Promise.all([
+      this.prisma.wheelSector.findMany({ where: { enabled: true, prize: { enabled: true } }, include: { prize: true }, orderBy: { position: 'asc' } }),
+      this.prisma.prize.findMany({ orderBy: { sortOrder: 'asc' } }),
+    ]);
+    return { sectors, prizes };
+  });
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
   ) {}
 
-  async load() {
-    if (this.cache && Date.now() - this.cache.at < 5_000) return this.cache;
-    const [sectors, prizes] = await Promise.all([
-      this.prisma.wheelSector.findMany({ where: { enabled: true, prize: { enabled: true } }, include: { prize: true }, orderBy: { position: 'asc' } }),
-      this.prisma.prize.findMany({ orderBy: { sortOrder: 'asc' } }),
-    ]);
-    this.cache = { at: Date.now(), sectors, prizes };
-    return this.cache;
+  load() {
+    return this.cache.get();
   }
 
   invalidate() {
-    this.cache = null;
+    this.cache.invalidate();
   }
 
   /** Какое колесо крутит этот вид крутки (с учётом режима). */

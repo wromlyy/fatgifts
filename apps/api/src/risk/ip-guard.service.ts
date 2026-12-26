@@ -1,5 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
-import type { User } from '@prisma/client';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import type { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { AuditService } from '../common/audit.service';
@@ -12,7 +12,7 @@ import { IP_BAN_REASON, decideIp, isPrivateIp, normalizeIp } from './ip-guard.co
  * Решение принимает decideIp (ip-guard.core.ts); здесь — только чтение/запись в БД, бан и уведомления.
  */
 @Injectable()
-export class IpGuardService {
+export class IpGuardService implements OnModuleDestroy {
   private readonly logger = new Logger(IpGuardService.name);
   private readonly envAdmins: string[];
 
@@ -31,12 +31,32 @@ export class IpGuardService {
     return Boolean(await this.prisma.adminUser.findFirst({ where: { telegramId, enabled: true }, select: { id: true } }));
   }
 
+  private pending: Prisma.LoginEventCreateManyInput[] = [];
+  private flushTimer?: NodeJS.Timeout;
+
+  /** Журнал входов пишется пачкой раз в секунду: при наплыве это одна запись вместо сотни. */
+  private logLogin(event: Prisma.LoginEventCreateManyInput) {
+    this.pending.push(event);
+    this.flushTimer ??= setTimeout(() => void this.flushLogins(), 1000);
+  }
+
+  private async flushLogins() {
+    this.flushTimer = undefined;
+    const data = this.pending.splice(0);
+    if (data.length) await this.prisma.loginEvent.createMany({ data }).catch((err) => this.logger.warn({ msg: 'loginEvent failed', count: data.length, error: String(err) }));
+  }
+
+  async onModuleDestroy() {
+    clearTimeout(this.flushTimer);
+    await this.flushLogins();
+  }
+
   /** Вызывается при каждом входе в Mini App. Совпадение IP не меняет статус игрока. */
   async onLogin(user: User, rawIp: string | null, deviceHash: string | null): Promise<void> {
     const ip = normalizeIp(rawIp);
-    await this.prisma.loginEvent.create({ data: { userId: user.id, ip, deviceHash } }).catch((err) => this.logger.warn({ msg: 'loginEvent failed', error: String(err) }));
+    this.logLogin({ userId: user.id, ip, deviceHash, createdAt: new Date() });
     if (!isPrivateIp(user.registrationIp) || !ip || isPrivateIp(ip)) return;
-    await this.prisma.user.update({ where: { id: user.id }, data: { registrationIp: ip } });
+    await this.prisma.user.updateMany({ where: { id: user.id }, data: { registrationIp: ip } });
 
     const cfg = await this.settings.get('ipGuard');
     const since = new Date(Date.now() - Math.max(1, cfg.windowHours) * 3_600_000);

@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from './storage.service';
 import { EventsService } from '../common/events.service';
@@ -33,9 +34,9 @@ export class BackupService {
       const ts = new Date().toISOString().replace(/[:.]/g, '-');
       const dir = join(this.env.DATA_DIR, 'backups');
       const file = join(dir, `app-${ts}.db`);
-      // Путь формируется сервером, без пользовательского ввода.
-      await this.prisma.$executeRawUnsafe(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
-      const gz = gzipSync(await readFile(file), { level: 6 });
+      // Путь формируется сервером, без пользовательского ввода. Снимок делает соединение для чтения: игроки не ждут.
+      await this.prisma.reader.$executeRawUnsafe(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+      const gz = await promisify(gzip)(await readFile(file), { level: 6 });
       await rm(file);
       const gzFile = `${file}.gz`;
       await (await import('node:fs/promises')).writeFile(gzFile, gz);

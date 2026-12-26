@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Bot, GrammyError, HttpError, InlineKeyboard } from 'grammy';
+import { sleep } from '../common/util';
 import { loadEnv } from '../config/env';
 
 /**
@@ -12,8 +13,21 @@ import { loadEnv } from '../config/env';
 export class TelegramService implements OnModuleInit {
   private readonly logger = new Logger(TelegramService.name);
   readonly env = loadEnv();
-  readonly bot: Bot | null = this.env.BOT_TOKEN ? new Bot(this.env.BOT_TOKEN) : null;
+  readonly bot: Bot | null = this.env.BOT_TOKEN ? new Bot(this.env.BOT_TOKEN, { client: { timeoutSeconds: 60 } }) : null;
   username: string | undefined = this.env.BOT_USERNAME;
+
+  constructor() {
+    // Наплыв /start упирается в лимит Telegram (около 30 сообщений в секунду): короткую паузу выдерживаем и повторяем,
+    // иначе игрок не получил бы капчу. Долгую (рассылки) обрабатывает вызывающий код.
+    this.bot?.api.config.use(async (prev, method, payload, signal) => {
+      for (let attempt = 0; ; attempt++) {
+        const res = await prev(method, payload, signal);
+        const wait = !res.ok && res.error_code === 429 ? res.parameters?.retry_after : undefined;
+        if (!wait || wait > 5 || attempt === 2) return res;
+        await sleep(wait * 1000);
+      }
+    });
+  }
 
   async onModuleInit() {
     if (!this.bot) {

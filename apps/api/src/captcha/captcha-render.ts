@@ -105,10 +105,10 @@ export function buttonOrder(): GeneratedCaptcha {
   };
 }
 
-let resvg: { Resvg: new (svg: string, opts?: unknown) => { render(): { asPng(): Buffer } } } | null | undefined;
+let resvg: typeof import('@resvg/resvg-js') | null | undefined;
 
 /** SVG → PNG для отправки в бот (Telegram не принимает SVG как фото). */
-export function svgToPng(svg: string, width = 440): Buffer | null {
+export async function svgToPng(svg: string, width = 440): Promise<Buffer | null> {
   if (resvg === undefined) {
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -118,5 +118,7 @@ export function svgToPng(svg: string, width = 440): Buffer | null {
     }
   }
   if (!resvg) return null;
-  return new resvg.Resvg(svg, { fitTo: { mode: 'width', value: width }, background: '#12171E' }).render().asPng();
+  // В отдельном потоке: под наплывом /start отрисовка не останавливает остальных игроков.
+  // Символы svg-captcha — контуры, системные шрифты не нужны, а их загрузка дороже самой отрисовки.
+  return (await resvg.renderAsync(svg, { fitTo: { mode: 'width', value: width }, background: '#12171E', font: { loadSystemFonts: false } })).asPng();
 }

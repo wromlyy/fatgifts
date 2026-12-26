@@ -3,6 +3,7 @@ import { Subject } from 'rxjs';
 import { FeedItemDto } from '@fw/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../common/events.service';
+import { Cached } from '../common/cached';
 import { maskName } from '../common/util';
 import { prizeDto } from './wheel.service';
 
@@ -28,7 +29,14 @@ export class FeedService implements OnModuleInit {
     return { id: s.id, maskedName: maskName(s.user.username, s.user.firstName), prize: prizeDto(s.prize), createdAt: s.createdAt.toISOString() };
   }
 
-  async recent(limit = 30, before?: string): Promise<FeedItemDto[]> {
+  /** Первая страница одинакова для всех; новые выигрыши приходят через SSE. */
+  private readonly latest = new Cached(3_000, () => this.load(30));
+
+  recent(limit = 30, before?: string): Promise<FeedItemDto[]> {
+    return limit === 30 && !before ? this.latest.get() : this.load(limit, before);
+  }
+
+  private async load(limit: number, before?: string): Promise<FeedItemDto[]> {
     const spins = await this.prisma.spin.findMany({
       where: { shadow: false, prize: { type: { not: 'EMPTY' } }, ...(before ? { createdAt: { lt: new Date(before) } } : {}) },
       include: { prize: true, user: { select: { username: true, firstName: true } } },

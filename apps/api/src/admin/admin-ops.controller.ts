@@ -447,6 +447,7 @@ export class AdminOpsController {
     const d = z.object({ id: z.string().optional(), chatId: z.string().regex(/^(@[A-Za-z0-9_]{4,32}|-?\d{5,20})$/), title: z.string().min(1).max(80), inviteLink: z.string().url().nullable().optional(), mode: z.enum(['ENTRY', 'SPIN', 'WITHDRAWAL']), enabled: z.boolean(), rewardCoins: z.number().int().min(0).max(100_000), rewardSpins: z.number().int().min(0).max(100), sortOrder: z.number().int() }).parse(body);
     const { id, ...data } = d;
     const c = id ? await this.prisma.requiredChannel.update({ where: { id }, data }) : await this.prisma.requiredChannel.create({ data });
+    this.channels.invalidate();
     await this.audit.admin(admin, id ? 'channels.update' : 'channels.create', c.id, data);
     return { channel: c, access: await this.channels.checkBotAccess(c.id) };
   }
@@ -461,6 +462,7 @@ export class AdminOpsController {
   @RequirePerm('channels.edit')
   async deleteChannel(@Param('id') id: string, @CurrentAdmin() admin: AdminPrincipal) {
     await this.prisma.requiredChannel.delete({ where: { id } });
+    this.channels.invalidate();
     await this.audit.admin(admin, 'channels.delete', id);
     return { ok: true };
   }
@@ -667,7 +669,7 @@ export class AdminOpsController {
     const lastBackup = await this.prisma.systemMeta.findUnique({ where: { key: 'lastBackup' } });
     let dbOk = true;
     try {
-      await this.prisma.$queryRawUnsafe('SELECT 1');
+      await this.prisma.reader.$queryRawUnsafe('SELECT 1');
     } catch {
       dbOk = false;
     }

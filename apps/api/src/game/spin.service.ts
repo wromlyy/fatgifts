@@ -216,7 +216,7 @@ export class SpinService {
         });
       }
 
-      await tx.user.update({
+      await tx.user.updateMany({
         where: { id: userId },
         data: {
           totalSpins: { increment: 1 },
