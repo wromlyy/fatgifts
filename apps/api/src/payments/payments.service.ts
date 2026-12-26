@@ -22,7 +22,7 @@ interface Granted {
 }
 
 /**
- * Только Telegram Stars (XTR): createInvoiceLink → pre_checkout_query →
+ * Telegram Stars (XTR); криптокошельки — в CryptoPayService: createInvoiceLink → pre_checkout_query →
  * successful_payment. Идемпотентность по telegram_payment_charge_id и
  * условному переходу PENDING → PAID. Возвратов Stars нет.
  */
@@ -251,12 +251,14 @@ export class PaymentsService {
   }
 
   async summary(from: Date) {
-    const [paid, giftCost] = await Promise.all([
-      this.prisma.payment.aggregate({ where: { status: 'PAID', paidAt: { gte: from } }, _sum: { amountStars: true }, _count: true }),
+    const [paid, crypto, giftCost] = await Promise.all([
+      this.prisma.payment.aggregate({ where: { status: 'PAID', currency: 'XTR', paidAt: { gte: from } }, _sum: { amountStars: true }, _count: true }),
+      this.prisma.payment.aggregate({ where: { status: 'PAID', currency: 'USD', paidAt: { gte: from } }, _sum: { amountStars: true }, _count: true }),
       this.prisma.giftDispatch.aggregate({ where: { status: 'SENT', finishedAt: { gte: from } }, _sum: { starsCost: true }, _count: true }),
     ]);
     const income = paid._sum.amountStars ?? 0;
     const spent = giftCost._sum.starsCost ?? 0;
-    return { income, incomeCount: paid._count, giftsCost: spent, giftsSent: giftCost._count, margin: income - spent };
+    // Крипта приходит в кошелёк, а не в Stars: показываем отдельно и в маржу не складываем.
+    return { cryptoStars: crypto._sum.amountStars ?? 0, cryptoCount: crypto._count, income, incomeCount: paid._count, giftsCost: spent, giftsSent: giftCost._count, margin: income - spent };
   }
 }

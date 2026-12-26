@@ -7,7 +7,7 @@
 .road-line { display:flex; align-items:center; min-height:44px; margin:-10px 0 4px; font-size:14px; color:var(--hint) }
 .road-line span { margin-right:auto }
 .road-line button { width:44px; height:44px; display:grid; place-items:center }
-.road-note { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); max-width:94%; padding:9px 16px; border-radius:14px; background:#10131fF2; font-size:16px; font-weight:700; white-space:nowrap; animation:road-note .25s .55s both }
+.road-note { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); max-width:94%; padding:9px 16px; border-radius:14px; background:#10131fF2; font-size:16px; font-weight:700; white-space:nowrap; animation:road-note .25s 1.05s both }
 .road-note.won { color:#5fdc7e; animation-delay:.1s }
 .road-note.lost { color:var(--c-danger) }
 .road-levels { margin-top:10px }
@@ -37,17 +37,20 @@
 .road-car, .road-stop, .road-crash, .road-hit, .road-hop, .road-star, .road-pulse, .road-barrier { transform-box:fill-box }
 .road-car { transform:translateY(-120px); animation:road-drive 9s linear infinite }
 .road-stop { animation:road-stop 1s .25s cubic-bezier(.15,.75,.3,1) both, road-leave .3s 1.7s forwards }
-.road-crash { animation:road-crash .62s .16s linear both }
+/* Проигрыш: удар через .43s + --wait после начала прыжка */
+.road-crash { animation:road-crash .38s calc(.22s + var(--wait,0s)) linear both }
+.road-car.fast { animation-name:road-dash }
 .road-hop { transform-origin:50% 100%; animation:road-hop .4s ease-out }
-.road-hit { transform-origin:50% 60%; animation:road-hop .4s ease-out, road-hit .6s .43s cubic-bezier(.2,.6,.5,1) forwards }
-.road-late { animation:road-late .1s .45s both }
-.road-late-ring { animation:road-late-ring .1s .45s both }
-.road-gone { animation:road-leave .1s .45s forwards }
-.road-barrier { animation:road-drop .35s .12s cubic-bezier(.3,1.5,.5,1) both }
+.road-hit { transform-origin:50% 60%; animation:road-hop .4s ease-out, road-hit .6s calc(.43s + var(--wait,0s)) cubic-bezier(.2,.6,.5,1) forwards }
+.road-late { animation:road-late .1s calc(.45s + var(--wait,0s)) both }
+.road-late-ring { animation:road-late-ring .1s calc(.45s + var(--wait,0s)) both }
+.road-gone { animation:road-leave .1s calc(.45s + var(--wait,0s)) forwards }
+.road-barrier { animation:road-drop .3s .3s cubic-bezier(.3,1.5,.5,1) both }
 .road-pulse { transform-origin:center; animation:road-pulse 1.6s ease-out infinite }
 @keyframes road-drive { 13%,100% { transform:translateY(460px) } }
 @keyframes road-late { from { fill:#1f74db } }
 @keyframes road-late-ring { from { stroke:#4ea4ff } }
+@keyframes road-dash { 5%,100% { transform:translateY(460px) } }
 @keyframes road-stop { from { transform:translateY(-120px) } to { transform:translateY(8px) } }
 @keyframes road-leave { to { opacity:0 } }
 @keyframes road-crash { from { transform:translateY(-140px) } to { transform:translateY(480px) } }

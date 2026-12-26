@@ -150,6 +150,8 @@ export function RoadBoard({ level, mults, amount, gifts, wide, game, onStep }: P
   const { lanes } = ROAD_LEVELS[level];
   const steps = game?.steps ?? 0;
   const lost = game?.status === 'LOST';
+  // Машина вылетает то сразу, то после паузы: у каждой партии своя.
+  const wait = lost ? (parseInt(game.id.replace(/\W/g, '').slice(-2), 36) % 9) * 0.06 : 0;
   const hero = lost ? steps + 1 : steps;
   const finish = CURB + LANE * lanes;
   const camera = hero ? Math.min(finish + CURB - WIDTH, Math.max(0, laneX(hero) - WIDTH * 0.34)) : 0;
@@ -158,7 +160,7 @@ export function RoadBoard({ level, mults, amount, gifts, wide, game, onStep }: P
   const next = !game || game.status === 'ACTIVE' ? steps + 1 : 0;
 
   return (
-    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="road-board" role="img" aria-label={`Дорога: пройдено полос ${steps} из ${lanes}`}>
+    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} style={{ ['--wait' as string]: `${wait}s` }} className="road-board" role="img" aria-label={`Дорога: пройдено полос ${steps} из ${lanes}`}>
       <defs>
         <radialGradient id="road-token" cx=".4" cy=".3">
           <stop stopColor="#454f80" />
@@ -227,11 +229,12 @@ export function RoadBoard({ level, mults, amount, gifts, wide, game, onStep }: P
         {/* Редкие машины на ещё не пройденных полосах */}
         {cells.map(({ lane }) => {
           if (lane <= hero) return null;
+          const fast = (lane + level.length) % 3 === 0;
           const duration = 9 + ((lane * 37) % 50) / 10;
           const style: CSSProperties = { animationDuration: `${duration}s`, animationDelay: `${-((lane * 29) % 80) / 10 - 1.6}s` };
           return (
             <g key={`${level}-${lane}`} transform={`translate(${laneX(lane)} 0)`} pointerEvents="none">
-              <g className="road-car" style={style}>
+              <g className={fast ? 'road-car fast' : 'road-car'} style={style}>
                 <RoadCar variant={lane * 5 + level.length} />
               </g>
             </g>

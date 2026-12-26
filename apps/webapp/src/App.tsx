@@ -107,7 +107,7 @@ export function App() {
           </AnimatePresence>
         )}
       </main>
-      <footer className="sr-only">Колесо подарков · оплата только Telegram Stars</footer>
+      <footer className="sr-only">Колесо подарков</footer>
       {showTabs && <Tabs />}
       <TopupSheet />
       <CaptchaModal />

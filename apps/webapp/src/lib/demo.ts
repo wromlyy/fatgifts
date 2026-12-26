@@ -3,7 +3,7 @@
  * Никаких реальных данных и платежей. В интерфейсе показывается метка «Демо».
  * Структуры совпадают с DTO из @fw/shared.
  */
-import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, ROAD_LEVELS, roadMults, roadPayout, roadPrizes, roadRisk, type ArenaState, type RoadGift, type RoadLevel, type RoadState } from '@fw/shared';
+import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, ROAD_LEVELS, roadMults, roadPayout, roadPrizes, roadRisk, type ArenaState, type RoadGift, type RoadLevel, type RoadState, type TopupMethods } from '@fw/shared';
 import type {
   ChannelGateDto,
   FeedItemDto,
@@ -211,6 +211,8 @@ export async function demoFetch<T>(method: string, path: string, body?: unknown)
   switch (route) {
     case 'GET /arena': return out(demoArena());
     case 'POST /arena/bet': return out(demoArena(b));
+    case 'GET /payments/methods':
+      return out({ providers: ['cryptobot', 'xrocket', 'wallet'], usdPerStar: 0.015, gramBonusPercent: 5, minStars: 50, maxStars: 10_000, coinsPerStar: 1 } satisfies TopupMethods);
     case 'GET /road': return out(roadView());
     case 'POST /road/start':
     case 'POST /road/step':
@@ -303,8 +305,9 @@ export async function demoFetch<T>(method: string, path: string, body?: unknown)
     case 'POST /inventory/purchase':
     case 'POST /payments/invoice':
     case 'POST /payments/balance':
+    case 'POST /payments/crypto':
     case 'POST /inventory/topup':
-      throw new ApiError(503, 'DEMO', 'Оплата Stars доступна только внутри Telegram');
+      throw new ApiError(503, 'DEMO', 'Оплата доступна только внутри Telegram');
     case 'POST /inventory/buy': {
       const p = Object.values(prizes).find((x) => x.id === b.prizeId);
       if (!p || state.coins < p.coinValue) throw new ApiError(403, 'NOT_ALLOWED', 'Недостаточно звёзд');

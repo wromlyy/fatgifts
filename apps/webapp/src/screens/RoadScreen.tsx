@@ -15,7 +15,7 @@ const queryKey = ['road'];
 const fmt = (n: number) => n.toLocaleString('ru-RU');
 /** Дольше самой длинной анимации хода: прыжок и наезд. */
 const HOP_MS = 380;
-const HIT_MS = 1050;
+const HIT_MS = 1500;
 
 function useWide() {
   const [wide, set] = useState(() => window.matchMedia('(min-width: 900px)').matches);
@@ -107,7 +107,7 @@ export function RoadScreen() {
       patchMe((m) => ({ ...m, coins: next.coins }));
       if (next.game?.status === 'LOST') {
         pause = HIT_MS;
-        setTimeout(haptic.error, 450);
+        setTimeout(haptic.error, 650);
       } else if (next.game?.status === 'WON') haptic.success();
       else haptic.light();
     } catch (err) {

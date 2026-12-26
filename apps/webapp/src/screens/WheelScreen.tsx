@@ -145,18 +145,18 @@ export function WheelScreen() {
         >
           <StarIcon size={20} />
           {me.paidSpins > 0
-            ? `Премиум-крутка · ${me.paidSpins}`
+            ? `Премиум-крутка · шанс ×${me.paidMultiplier} · ${me.paidSpins}`
             : canPremium
-              ? `Премиум-крутка за ${coinPrice} звёзд`
-              : `Купить премиум-крутки`}
+              ? `Премиум-крутка за ${coinPrice} звёзд · шанс ×${me.paidMultiplier}`
+              : `Купить премиум-крутки · шанс ×${me.paidMultiplier}`}
         </button>
         )}
         <p className="text-center text-[13px] text-muted">
           {dual
             ? view === 'regular'
               ? 'Обычное колесо — бесплатная крутка раз в 24 часа.'
-              : `Премиум-колесо — дорогие подарки. Крутка — за Telegram Stars${coinPrice > 0 ? ` или ${coinPrice} звёзд с баланса` : ''}.`
-            : `Обычная — бесплатно раз в 24 часа. Премиум — за Telegram Stars${coinPrice > 0 ? ` или ${coinPrice} звёзд с баланса` : ''}.`}
+              : `Премиум-колесо — дорогие подарки. Крутка — за Telegram Stars${coinPrice > 0 ? ` или ${coinPrice} звёзд с баланса` : ''}, шанс на подарки ×${me.paidMultiplier}.`
+            : `Обычная — бесплатно раз в 24 часа. Премиум — за Telegram Stars${coinPrice > 0 ? ` или ${coinPrice} звёзд с баланса` : ''}, шанс на подарки ×${me.paidMultiplier}.`}
         </p>
       </div>
 
@@ -195,7 +195,7 @@ export function WheelScreen() {
       <LoseSheet open={result?.prize.type === 'EMPTY'} onClose={() => setResult(null)} onAgain={() => { setResult(null); void spin(); }} me={me} />
       {/* canSpin: есть хоть какая-то крутка (для подсказок ниже) */}
       {!canSpin && <span className="sr-only">Круток нет — купите премиум-крутки или дождитесь бесплатной</span>}
-      <BuySheet open={buyOpen} onClose={() => setBuyOpen(false)} packages={wheel.data.packages} />
+      <BuySheet open={buyOpen} onClose={() => setBuyOpen(false)} packages={wheel.data.packages} multiplier={me.paidMultiplier} />
       <GlassSheet open={rulesOpen} onClose={() => setRulesOpen(false)} title="Правила">
         <p className="whitespace-pre-line pb-2 text-[15px] leading-relaxed text-muted">{wheel.data.rules}</p>
       </GlassSheet>
@@ -346,7 +346,7 @@ function ResultModal({ result, onClose, onAgain, me }: { result: SpinResultDto |
   );
 }
 
-function BuySheet({ open, onClose, packages }: { open: boolean; onClose(): void; packages: StarPackageDto[] }) {
+function BuySheet({ open, onClose, packages, multiplier }: { open: boolean; onClose(): void; packages: StarPackageDto[]; multiplier: number }) {
   const toast = useApp((s) => s.toast);
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
@@ -371,6 +371,12 @@ function BuySheet({ open, onClose, packages }: { open: boolean; onClose(): void;
   return (
     <GlassSheet open={open} onClose={onClose} title="Премиум-крутки за Telegram Stars">
       <div className="mb-3 flex justify-center"><StarIcon size={72} /></div>
+      {multiplier > 1 && (
+        <div className="mb-3 flex items-center gap-3 rounded-[14px] px-3.5 py-3" style={{ background: 'linear-gradient(120deg, rgba(255,201,60,0.18), rgba(51,144,236,0.14))' }}>
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[rgba(255,201,60,0.22)] text-[17px] font-extrabold text-[var(--star-text)]">×{multiplier}</span>
+          <span className="text-[14px] leading-snug"><b className="block text-[15px]">Премиум-крутки: шанс ×{multiplier}</b>Шанс на подарки в {multiplier} раз выше, чем у обычной бесплатной крутки. Крутите их отдельной золотой кнопкой.</span>
+        </div>
+      )}
       <ul className="section !bg-[#2c2c2e]">
         {packages.map((p, i) => {
           const total = p.spins + p.bonusSpins;

@@ -159,7 +159,7 @@ export class AdminBotService {
       this.prisma.user.count(),
       this.prisma.user.count({ where: { createdAt: { gte: today } } }),
       this.prisma.spin.count({ where: { createdAt: { gte: today } } }),
-      this.prisma.payment.aggregate({ where: { status: 'PAID', paidAt: { gte: today } }, _sum: { amountStars: true } }),
+      this.prisma.payment.aggregate({ where: { status: 'PAID', currency: 'XTR', paidAt: { gte: today } }, _sum: { amountStars: true } }),
       this.prisma.giveaway.count({ where: { status: 'ACTIVE' } }),
       this.prisma.withdrawalRequest.count({ where: { status: { in: ['PENDING', 'PROCESSING'] } } }),
       this.prisma.supportTicket.count({ where: { status: 'OPEN' } }),

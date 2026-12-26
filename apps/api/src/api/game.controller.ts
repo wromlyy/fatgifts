@@ -13,6 +13,8 @@ import { WheelService } from '../game/wheel.service';
 import { SpinService } from '../game/spin.service';
 import { InventoryService } from '../game/inventory.service';
 import { PaymentsService } from '../payments/payments.service';
+import { CryptoPayService } from '../payments/crypto-pay.service';
+import { CRYPTO_PROVIDERS } from '../payments/crypto-providers';
 import { ReferralsService } from '../game/referrals.service';
 import { TasksService } from '../game/tasks.service';
 import { FeedService } from '../game/feed.service';
@@ -49,6 +51,7 @@ export class GameController {
     private readonly prisma: PrismaService,
     private readonly events: EventsService,
     private readonly collectibles: CollectiblesService,
+    private readonly crypto: CryptoPayService,
   ) {}
 
   // ---------------------------------------------------------------- Капча в Mini App
@@ -193,10 +196,26 @@ export class GameController {
     return this.payments.createBalanceInvoice(user, stars);
   }
 
+  @Get('payments/methods')
+  topupMethods() {
+    return this.crypto.methods();
+  }
+
+  @Post('payments/crypto')
+  @RateLimit({ limit: 6, windowSec: 60 })
+  cryptoInvoice(@CurrentUser() user: User, @Body() body: unknown) {
+    return this.crypto.create(user, z.object({ provider: z.enum(CRYPTO_PROVIDERS), asset: z.enum(['GRAM', 'USDT']), stars: z.number().int().positive() }).parse(body));
+  }
+
   @Get('payments/:id')
   async paymentStatus(@CurrentUser() user: User, @Param('id') id: string) {
-    const p = await this.prisma.payment.findFirst({ where: { id, userId: user.id } });
+    let p = await this.prisma.payment.findFirst({ where: { id, userId: user.id } });
     if (!p) throw Errors.notFound('Платёж');
+    if (p.currency === 'USD' && p.status === 'PENDING') {
+      // Сбой сервиса оплаты не ошибка для игрока: счёт проверит фоновый опрос.
+      await this.crypto.refresh(p).catch(() => undefined);
+      p = await this.prisma.payment.findUniqueOrThrow({ where: { id } });
+    }
     return { id: p.id, status: p.status, me: await this.player.me(user.id) };
   }
 

@@ -469,6 +469,12 @@ export class AdminGameController {
         if (top > 10_000_000) throw Errors.validation(`${title}: с такими шансом и ставкой выигрыш дойдёт до ${top.toLocaleString('ru-RU')} звёзд. Поднимите шанс или уменьшите максимальную ставку`);
       }
     }
+    if (s === 'crypto') {
+      const c = { ...(await this.settings.get('crypto')), ...clean };
+      if (c.usdPerStar < 0.001 || c.usdPerStar > 10) throw Errors.validation('Цена звезды: от 0.001 до 10 долларов');
+      if (c.gramBonusPercent > 100) throw Errors.validation('Бонус за Gram не выше 100%');
+      if (!Number.isInteger(c.minStars) || !Number.isInteger(c.maxStars) || c.minStars < 1 || c.maxStars < c.minStars || c.maxStars > 1_000_000) throw Errors.validation('Пополнение: целые числа, максимум не меньше минимума и не больше 1 000 000');
+    }
     if (s === 'chance' && typeof clean.capPpm === 'number' && clean.capPpm > 500_000) throw Errors.validation('Потолок шанса не выше 50%');
     if (s === 'withdrawal' && typeof clean.contactUsername === 'string' && clean.contactUsername && !/^@?[A-Za-z0-9_]{4,32}$/.test(clean.contactUsername)) throw Errors.validation('Контакт для вывода: @username');
     if (s === 'welcome') {

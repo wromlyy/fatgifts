@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Badge, Btn, Card, Check, Input, Modal, NumberInput, Select, STATUS_TONE, Stat, Table, StatusBadge, ru } from '../ui';
 import { del, dt, post, put } from '../api';
 import { useAct, useGet, userLabel } from '../lib';
+import { SettingsPage } from './content';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type X = any;
@@ -209,10 +210,11 @@ export function Payments() {
           <Stat label="Расход на подарки (месяц)" value={s.month.giftsCost} sub={`${s.month.giftsSent} подарков`} />
           <Stat label="Маржа (месяц)" value={s.month.margin} />
           <Stat label="Всего маржа" value={s.all.margin} sub={`приход ${s.all.income}`} />
+          <Stat label="Криптой (месяц), в звёздах" value={s.month.cryptoStars} sub={`${s.month.cryptoCount} платежей`} />
           <Stat label="Баланс подарочного аккаунта" value={`${data.giftAccountBalance} ★`} />
         </div>
       )}
-      <Card title="Журнал платежей (только Telegram Stars)">
+      <Card title="Журнал платежей">
         <div style={{ maxWidth: 240 }}>
           <Select label="Статус" value={status} onChange={(e) => setStatus(e.target.value)} options={[['', 'Все'], ['PENDING', 'Ожидает'], ['PAID', 'Оплачен'], ['FAILED', 'Не прошёл']]} />
         </div>
@@ -223,14 +225,59 @@ export function Payments() {
             { key: 'd', title: 'Создан', render: (p: X) => dt(p.createdAt) },
             { key: 'u', title: 'Игрок', render: (p: X) => userLabel(p.user) },
             { key: 'pu', title: 'Назначение', render: (p: X) => p.package?.title ?? ru(p.purpose) },
-            { key: 'a', title: 'Stars', align: 'right', render: (p: X) => p.amountStars },
+            { key: 'w', title: 'Способ', render: (p: X) => (p.currency === 'USD' ? cryptoLabel(p) : 'Telegram Stars') },
+            { key: 'a', title: 'Звёзд', align: 'right', render: (p: X) => p.amountStars },
             { key: 's', title: 'Статус', render: (p: X) => <StatusBadge status={p.status} /> },
             { key: 'c', title: 'Charge ID', render: (p: X) => <span className="mono">{p.telegramChargeId?.slice(0, 14) ?? ''}</span> },
           ]}
         />
       </Card>
+      <CryptoWallets />
       <Packages />
     </div>
+  );
+}
+
+const WALLETS: Record<string, { title: string; how: string }> = {
+  cryptobot: { title: 'CryptoBot', how: '@CryptoBot → Crypto Pay → Create App → API Token' },
+  xrocket: { title: 'xRocket', how: '@xRocket → Rocket Pay → ваше приложение → API-токен (новый Pay API)' },
+  wallet: { title: 'Wallet (Walt)', how: 'Кабинет Wallet Pay → магазин → API key. Сначала сервис проверит вас как продавца' },
+};
+
+function cryptoLabel(p: X) {
+  try {
+    const m = JSON.parse(p.metaJson);
+    return `${WALLETS[m.provider]?.title ?? m.provider} · ${m.usd} $`;
+  } catch {
+    return 'Крипта';
+  }
+}
+
+/** Подключение криптокошельков: ключ проверяется у сервиса и хранится зашифрованным. */
+function CryptoWallets() {
+  const { data } = useGet<{ id: string; connected: boolean; name: string | null }[]>('/admin/crypto');
+  const [tokens, setTokens] = useState<Record<string, string>>({});
+  const { busy, run } = useAct();
+  if (!data) return null;
+  return (
+    <>
+      <Card title="Криптокошельки для пополнения">
+        <p className="muted">Вставьте ключ — способ сразу появится у игроков, вебхуки настраивать не нужно. По правилам Telegram цифровые товары в Mini App продаются только за Stars: бота с другой оплатой могут заблокировать.</p>
+        <div className="grid-2">
+          {data.map((w) => (
+            <div key={w.id}>
+              <div className="row"><b>{WALLETS[w.id].title}</b> {w.connected ? <Badge tone="ok">подключён · {w.name}</Badge> : <Badge>не подключён</Badge>}</div>
+              <Input label={w.connected ? 'Заменить ключ' : 'Ключ API'} type="password" autoComplete="off" value={tokens[w.id] ?? ''} hint={WALLETS[w.id].how} onChange={(e) => setTokens({ ...tokens, [w.id]: e.target.value.trim() })} />
+              <div className="row">
+                <Btn variant="gold" disabled={busy || (tokens[w.id] ?? '').length < 10} onClick={() => run(() => put(`/admin/crypto/${w.id}`, { token: tokens[w.id] }), 'Кошелёк подключён', ['/admin/crypto']).then(() => setTokens((t) => ({ ...t, [w.id]: '' })))}>Проверить и сохранить</Btn>
+                {w.connected && <Btn variant="danger" disabled={busy} onClick={() => run(() => del(`/admin/crypto/${w.id}`), 'Кошелёк отключён', ['/admin/crypto'])}>Отключить</Btn>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+      <SettingsPage only={['crypto']} />
+    </>
   );
 }
 

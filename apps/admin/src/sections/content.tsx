@@ -301,7 +301,7 @@ export function ThemeEditor() {
 
 
 const SECTION_TITLES: Partial<Record<keyof GameSettings, string>> = {
-  arena: 'Арена', road: 'Дорога',
+  arena: 'Арена', road: 'Дорога', crypto: 'Пополнение криптой',
   chance: 'Шанс', freeSpin: 'Бесплатный прокрут', referral: 'Рефералы и холд', economy: 'Экономика', triggers: 'Автотриггеры',
   caps: 'Кепки на колесе', maintenance: 'Техработы', features: 'Флаги функций', broadcast: 'Рассылки', captcha: 'Капча', risk: 'Риск-скоринг',
 };
@@ -337,6 +337,7 @@ export function DecorSettings() {
 }
 
 const FIELD_LABELS: Record<string, string> = {
+  usdPerStar: 'Цена одной звезды, $', gramBonusPercent: 'Бонус за оплату в Gram, %', minStars: 'Минимум за раз, звёзд', maxStars: 'Максимум за раз, звёзд',
   feePercent: 'Комиссия бота, %', minBet: 'Минимальная ставка, звёзд', maxBet: 'Максимальная ставка, звёзд', passEasy: 'Лёгкая: шанс пройти полосу, %', passMedium: 'Средняя: шанс пройти полосу, %', passHard: 'Тяжёлая: шанс пройти полосу, %', passHardcore: 'Хардкор: шанс пройти полосу, %', giftPrizes: 'Выдавать выигрыш подарками (остаток — звёздами)',
   basePpm: 'Базовый шанс на подарок, %', streakBonusPpmPerDay: 'Прибавка за каждый день серии, %', friendBonusPpm: 'Прибавка за каждого активного друга, %', capPpm: 'Максимальный шанс, %', boostedSpinsPerDay: 'Сколько первых прокрутов в сутки с повышенным шансом', boostedExtraPpm: 'Прибавка повышенного прокрута, %', activeFriendDays: 'Друг активен, если крутил за последние N дней', exchangeSpinChancePpm: 'Шанс прокрута, полученного обменом, %', paidMultiplier: 'Прокрут за Stars: шанс на подарок ×N', paidCapPpm: 'Максимальный шанс прокрута за Stars, %',
   intervalMinutes: 'Интервал бесплатного прокрута, мин',
@@ -349,6 +350,8 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 const FIELD_HINTS: Record<string, string> = {
+  usdPerStar: '0.015 = 100 звёзд за 1,50 $',
+  gramBonusPercent: 'Работает в CryptoBot и xRocket. В Wallet монету выбирает покупатель, бонуса там нет',
   passEasy: 'Для первой полосы, дальше чуть ниже. Меньше шанс — больше множители, они пересчитаются сами', passMedium: 'Игрок процентов не видит', passHard: 'Ваш доход задаёт комиссия, а не шанс', passHardcore: 'Чем ниже шанс, тем крупнее редкие выигрыши',
   emojiIds: 'Из <tg-emoji emoji-id="…">. Картинку бот получает через Bot API; можно несколько ID',
   opacity: 'Например 0.2 — мягко, 0.4 — заметно',
@@ -387,7 +390,7 @@ export function SettingsSection({ section, value, title }: { section: keyof Game
           if (Array.isArray(d) && typeof d[0] === 'string')
             return <ListField key={k} label={`${lbl} (через запятую)`} value={v[k] ?? []} hint={FIELD_HINTS[k]} onChange={(list) => setV({ ...v, [k]: list })} />;
           if (typeof d === 'number' && /Ppm(PerDay)?$/.test(k)) return <PercentInput key={k} label={lbl} value={v[k]} onChange={(x) => setV({ ...v, [k]: x })} hint={FIELD_HINTS[k]} />;
-          if (typeof d === 'number') return <NumberInput key={k} label={lbl} value={v[k]} min={0} onChange={(x) => setV({ ...v, [k]: x ?? 0 })} hint={FIELD_HINTS[k]} />;
+          if (typeof d === 'number') return <NumberInput key={k} label={lbl} value={v[k]} min={0} step={k === 'usdPerStar' ? 0.001 : undefined} onChange={(x) => setV({ ...v, [k]: x ?? 0 })} hint={FIELD_HINTS[k]} />;
           if (Array.isArray(d)) return <Input key={k} label={`${lbl} (через запятую)`} value={(v[k] ?? []).join(', ')} onChange={(e) => setV({ ...v, [k]: e.target.value.split(',').map((x) => Number(x.trim())).filter((x) => Number.isFinite(x)) })} />;
           if (k === 'kind') return <Select key={k} label="Тип капчи" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} options={[['IMAGE_TEXT', 'Картинка с символами'], ['PICK_OBJECT', 'Выбор объекта из 6'], ['MATH', 'Математический пример'], ['BUTTON_ORDER', 'Кнопки по порядку']]} />;
           if (k === 'matchMode') return null;

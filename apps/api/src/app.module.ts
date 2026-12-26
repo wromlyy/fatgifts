@@ -27,6 +27,7 @@ import { ChannelsService } from './channels/channels.service';
 import { FingerprintService } from './risk/fingerprint.service';
 import { RiskService } from './risk/risk.service';
 import { NftGateService } from './risk/nft-gate.service';
+import { CryptoPayService } from './payments/crypto-pay.service';
 import { PaymentsService } from './payments/payments.service';
 import { GiftAccountService } from './gifts/gift-account.service';
 import { ManualGiftSender, UserbotGiftSender } from './gifts/gift-sender';
@@ -72,7 +73,7 @@ import { WelcomeService } from './bot/welcome.service';
   providers: [
     LifecycleService, KvService, EventsService, AuditService, SettingsService, TelegramService, CampaignsService, PlayerService,
     WheelService, SpinService, InventoryService, ReferralsService, TasksService, FeedService, CaptchaService, ChannelsService,
-    FingerprintService, RiskService, NftGateService, PaymentsService, GiftAccountService, UserbotGiftSender, ManualGiftSender,
+    FingerprintService, RiskService, NftGateService, PaymentsService, CryptoPayService, GiftAccountService, UserbotGiftSender, ManualGiftSender,
     WithdrawalService, GiftShopService, NftImportService, NftPrizeService, NftRenderService, IpGuardService, GiftQueueService, BotService, NotifyService, BroadcastService, TriggersService, StorageService,
     BackupService, SchedulerService, DecorService, GiveawaysService, MessagingService, EmojiService, ChatsService, AdminBotService, CollectiblesService, WelcomeService, UserGuard, AdminGuard,
     { provide: APP_GUARD, useClass: RateLimitGuard },
