@@ -38,7 +38,7 @@ async function call(url: string, init: { method?: string; headers: Record<string
   } catch {
     throw new CryptoApiError('Сервис оплаты не отвечает');
   }
-  const json = await res.json().catch(() => null);
+  const json: any = await res.json().catch(() => null);
   if (!res.ok || !json) {
     const reason = json?.title ?? json?.message ?? '';
     throw new CryptoApiError(res.status === 401 || res.status === 403 ? 'Ключ не подходит' : `Сервис оплаты вернул ошибку ${res.status}${reason ? `: ${String(reason).slice(0, 120)}` : ''}`);
