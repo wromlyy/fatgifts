@@ -1,6 +1,6 @@
 /**
  * Криптокошельки Telegram: @xRocket (Pay API v1), Wallet/Walt (Wallet Pay).
- * Только исходящие запросы: счёт выставляется в USD, оплата проверяется опросом по id счёта
+ * Только исходящие запросы: цена считается в USD (в xRocket переводится в монету счёта), оплата проверяется опросом по id счёта
  * с ключом владельца, поэтому вебхуки и их подписи не нужны.
  */
 export const CRYPTO_PROVIDERS = ['xrocket', 'wallet'] as const;
@@ -24,7 +24,11 @@ interface Api {
   status(token: string, id: string): Promise<CryptoStatus>;
 }
 
-export class CryptoApiError extends Error {}
+export class CryptoApiError extends Error {
+  constructor(message: string, readonly status = 0) {
+    super(message);
+  }
+}
 
 async function call(url: string, init: { method?: string; headers: Record<string, string>; body?: unknown }): Promise<any> {
   let res: Response;
@@ -40,8 +44,8 @@ async function call(url: string, init: { method?: string; headers: Record<string
   }
   const json: any = await res.json().catch(() => null);
   if (!res.ok || !json) {
-    const reason = json?.title ?? json?.message ?? '';
-    throw new CryptoApiError(res.status === 401 || res.status === 403 ? 'Ключ не подходит' : `Сервис оплаты вернул ошибку ${res.status}${reason ? `: ${String(reason).slice(0, 120)}` : ''}`);
+    const reason = [...new Set([json?.title ?? json?.message, json?.detail].filter(Boolean))].join('. ');
+    throw new CryptoApiError(res.status === 401 || res.status === 403 ? 'Ключ не подходит' : `Сервис оплаты вернул ошибку ${res.status}${reason ? `: ${reason.slice(0, 200)}` : ''}`, res.status);
   }
   return json;
 }
@@ -64,6 +68,17 @@ const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 const WALLET = 'https://pay.wallet.tg/wpay/store-api/v1';
 const walletKey = (token: string) => ({ 'Wpay-Store-Api-Key': token });
 
+/** Сумма в Gram по курсу xRocket, вверх до 0,0001. */
+async function gramPrice(asset: string, usd: string) {
+  const rows = (await call(`${XROCKET}/rates?base=USD&assets=${asset}&assets=BTC`, { headers: {} })) as { currency: string; rate: string }[];
+  const rate = (code: string) => Number(rows.find((r) => r.currency === code)?.rate);
+  const [gram, btc] = [rate(asset), rate('BTC')];
+  if (!(gram > 0) || !(btc > 0) || !Number.isFinite(gram)) throw new CryptoApiError('Нет курса Gram, выберите USDT');
+  // Биткоин показывает, в какую сторону отдан курс: доллары за монету или монеты за доллар.
+  const dollars = btc > 1 ? gram : 1 / gram;
+  return (Math.ceil(Number(((Number(usd) / dollars) * 10_000).toFixed(6))) / 10_000).toFixed(4);
+}
+
 export const CRYPTO_API: Record<CryptoProvider, Api> = {
   xrocket: {
     async check(token) {
@@ -71,11 +86,21 @@ export const CRYPTO_API: Record<CryptoProvider, Api> = {
     },
     async create(token, i) {
       const asset = i.asset === 'USDT' ? 'USDT' : gramCode(((await call(`${XROCKET}/currencies?kind=crypto`, { headers: {} })) as { code: string }[]).map((c) => c.code));
-      const r = await call(`${XROCKET}/invoices`, {
+      // Цена сразу в монете: счёт с ценой в USD xRocket отклонял (500 Not Implemented).
+      const priceAmount = asset === 'USDT' ? i.usd : await gramPrice(asset, i.usd);
+      const invoice = (body: Record<string, unknown>) => call(`${XROCKET}/invoices`, {
         method: 'POST', headers: bearer(token),
         // expiresIn у xRocket в миллисекундах.
-        body: { priceAmount: i.usd, priceCurrency: 'USD', payCurrencies: [asset], numPayments: 1, clientInvoiceId: i.paymentId, description: i.description, expiresIn: i.ttlSec * 1000, customer: { telegramId: i.telegramId } },
+        body: { priceAmount, priceCurrency: asset, numPayments: 1, description: i.description, expiresIn: i.ttlSec * 1000, ...body },
       });
+      let r: any;
+      try {
+        r = await invoice({ payCurrencies: [asset], clientInvoiceId: i.paymentId });
+      } catch (err) {
+        if (!(err instanceof CryptoApiError) || err.status < 500) throw err;
+        // Выбор монет оплаты может не поддерживаться: повтор без него, со своим номером счёта.
+        r = await invoice({ clientInvoiceId: `${i.paymentId}-2` });
+      }
       return { id: text(r.id, 'номер счёта'), link: text(r.links?.telegramMiniAppLink ?? r.links?.telegramBotLink, 'ссылку') };
     },
     async status(token, id) {
