@@ -103,7 +103,7 @@ export function RewardIcons({ coins, spins, size = 13 }: { coins: number; spins:
 export function CoinBalance({ coins }: { coins: number }) {
   const setTopup = useApp((s) => s.setTopup);
   return (
-    <button type="button" className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#1c1c1e] py-1 pl-2 pr-1" aria-label={`Баланс: ${coins} звёзд. Пополнить`} onClick={() => setTopup(true)}>
+    <button type="button" className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#1c1c1e] py-1 pl-2 pr-1" aria-label={`Баланс: ${coins} звёзд. Пополнить`} onClick={() => setTopup('balance')}>
       <StarIcon />
       <CountUp value={coins} className="text-[15px] font-bold" />
       <span className="ml-1 grid h-9 w-9 place-items-center rounded-full bg-[var(--btn)] text-white"><Plus size={16} weight="bold" aria-hidden /></span>

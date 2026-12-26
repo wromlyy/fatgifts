@@ -8,6 +8,8 @@ export type Tab = 'games' | 'wheel' | 'giveaways' | 'tasks' | 'friends' | 'inven
 /** Открытая игра на вкладке «Игры»; null — лобби с баннерами. */
 export type Game = 'road' | 'arena';
 
+export type TopupTab = 'balance' | 'spins';
+
 interface Toast {
   id: number;
   text: string;
@@ -25,8 +27,9 @@ interface AppState {
   openGame(g: Game | null): void;
 
   /** Шторка пополнения баланса. */
-  topup: boolean;
-  setTopup(open: boolean): void;
+  /** Окно оплаты и его вкладка: баланс или премиум-крутки. */
+  topup: TopupTab | null;
+  setTopup(tab: TopupTab | null): void;
 
   captcha: { reason: string; resolve(ok: boolean): void } | null;
   requestCaptcha(reason: string): Promise<boolean>;
@@ -70,7 +73,7 @@ export const useApp = create<AppState>((set, get) => ({
   game: null,
   openGame: (game) => set({ game }),
 
-  topup: false,
+  topup: null,
   setTopup: (topup) => set({ topup }),
 
   captcha: null,

@@ -34,7 +34,7 @@ function services(t) {
 }
 
 function fixture() {
-  const f = { rows: new Map(), payments: [], coins: 0, spent: 0, events: 0, features: { topup: true } };
+  const f = { rows: new Map(), payments: [], coins: 0, spins: 0, spent: 0, events: 0, features: { topup: true }, pkg: { id: 'pk', spins: 5, bonusSpins: 1, coins: 0, priceStars: 60, isPromo: false, enabled: true } };
   const match = (p, w) => p.id === w.id && (!w.status || p.status === w.status);
   const db = {
     systemMeta: {
@@ -47,7 +47,8 @@ function fixture() {
       updateMany: async ({ where, data }) => { const p = f.payments.find((x) => match(x, where)); if (p) Object.assign(p, data); return { count: p ? 1 : 0 }; },
       findMany: async () => f.payments.filter((p) => p.status === 'PENDING').map((p) => ({ ...p })),
     },
-    user: { update: async ({ data }) => { f.coins += data.coins.increment; f.spent += data.starsSpent.increment; } },
+    user: { update: async ({ data }) => { f.coins += data.coins.increment; f.spins += data.paidSpins.increment; f.spent += data.starsSpent.increment; } },
+    starPackage: { findFirst: async ({ where }) => [f.pkg].find((p) => p.id === where.id && p.enabled) ?? null },
     $transaction: (fn) => fn(db),
   };
   const settings = { crypto: { usdPerStar: 0.015, gramBonusPercent: 5, minStars: 50, maxStars: 10000 }, economy: { coinsPerStar: 1 } };
@@ -142,4 +143,23 @@ test('xrocket: отказ 500 — один повтор без выбора мо
   s.refuse = () => true;
   await assert.rejects(create(), /ошибку 500: Not Implemented$/);
   assert.equal(sent().length, 2);
+});
+
+test('пакет круток за крипту: без бонуса Gram, крутки один раз, состав фиксирован в счёте', async (t) => {
+  const s = services(t);
+  const f = fixture();
+  await f.api.connect('xrocket', 'good-token-1');
+  const buy = () => f.api.create(user, { provider: 'xrocket', asset: 'GRAM', packageId: 'pk' });
+  await buy();
+  assert.deepEqual([f.payments[0].purpose, f.payments[0].packageId, f.payments[0].amountStars], ['SPIN_PACKAGE', 'pk', 60]);
+  assert.equal(s.calls.at(-1).body.priceAmount, '0.5625');
+  f.pkg.spins = 500;
+  s.paid = true;
+  await Promise.all([f.make().tick(), f.make().tick()]);
+  assert.deepEqual([f.spins, f.coins, f.spent, f.events], [6, 0, 60, 1]);
+  f.pkg.priceStars = 10;
+  await assert.rejects(buy(), /Сумма от 50/);
+  f.pkg.enabled = false;
+  await assert.rejects(buy());
+  assert.equal(f.payments.length, 1);
 });

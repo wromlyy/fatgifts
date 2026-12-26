@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { cryptoTopup, type CryptoProviderId, type MeDto, type TopupMethods } from '@fw/shared';
-import { queryClient, setMe } from '../hooks';
+import { queryClient, setMe, useMe, useWheel } from '../hooks';
 import { get, post } from '../lib/api';
+import { plural } from '../lib/format';
 import { payStars } from '../lib/pay';
 import { haptic, openTgLink } from '../lib/tg';
 import { errorText, useApp } from '../store';
@@ -15,32 +16,37 @@ const TITLES: Record<CryptoProviderId, string> = { xrocket: 'xRocket', wallet: '
 type Method = 'stars' | CryptoProviderId;
 const fmt = (n: number) => n.toLocaleString('ru-RU');
 
-/** Пополнение баланса; открывается с любого экрана по нажатию на баланс. */
+/** Баланс и премиум-крутки: одно окно оплаты для всех экранов. */
 export function TopupSheet() {
-  const open = useApp((s) => s.topup);
+  const tab = useApp((s) => s.topup);
   const setTopup = useApp((s) => s.setTopup);
   return (
-    <GlassSheet open={open} onClose={() => setTopup(false)} title="Пополнить баланс">
-      <TopupForm onDone={() => setTopup(false)} />
+    <GlassSheet open={Boolean(tab)} onClose={() => setTopup(null)} title={tab === 'spins' ? 'Премиум-крутки' : 'Пополнить баланс'}>
+      <TopupForm onDone={() => setTopup(null)} />
     </GlassSheet>
   );
 }
 
 function TopupForm({ onDone }: { onDone(): void }) {
   const toast = useApp((s) => s.toast);
+  const setTopup = useApp((s) => s.setTopup);
+  const spins = useApp((s) => s.topup) === 'spins';
+  const packages = useWheel().data?.packages ?? [];
+  const multiplier = useMe().data?.paidMultiplier ?? 1;
+  const [picked, setPicked] = useState<string>();
   const m = useQuery({ queryKey: ['topup-methods'], queryFn: () => get<TopupMethods>('/payments/methods'), staleTime: 0 }).data;
   const [method, setMethod] = useState<Method>('stars');
   const [gram, setGram] = useState(true);
   const [amount, setAmount] = useState('100');
   const [busy, setBusy] = useState(false);
   /** Выставленный счёт в криптокошельке: ждём, пока сервис подтвердит оплату. */
-  const [waiting, setWaiting] = useState<{ paymentId: string; link: string }>();
+  const [waiting, setWaiting] = useState<{ paymentId: string; link: string; spins: boolean }>();
   const done = useRef(onDone);
   done.current = onDone;
 
-  const success = () => {
+  const success = (forSpins: boolean) => {
     haptic.success();
-    toast('Оплата прошла, звёзды на балансе', 'success');
+    toast(forSpins ? 'Оплата прошла, крутки зачислены' : 'Оплата прошла, звёзды на балансе', 'success');
     for (const k of ['me', 'inventory', 'road', 'arena']) void queryClient.invalidateQueries({ queryKey: [k] });
     done.current();
   };
@@ -54,7 +60,7 @@ function TopupForm({ onDone }: { onDone(): void }) {
       if (stop) return;
       if (r?.status === 'PAID') {
         setMe(r.me);
-        success();
+        success(waiting.spins);
       } else if (r?.status === 'FAILED') {
         setWaiting(undefined);
         toast('Счёт истёк, создайте новый', 'error');
@@ -68,10 +74,13 @@ function TopupForm({ onDone }: { onDone(): void }) {
   }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const crypto = method !== 'stars' && m ? m : null;
-  const stars = Number(amount);
   const min = crypto ? crypto.minStars : 1;
   const max = crypto ? crypto.maxStars : STARS_MAX;
-  const valid = stars >= min && stars <= max;
+  // Дешёвые пакеты меньше минимального счёта в крипте недоступны.
+  const fits = (n: number) => !crypto || (n >= min && n <= max);
+  const pack = packages.find((p) => p.id === picked && fits(p.priceStars)) ?? packages.find((p) => fits(p.priceStars));
+  const stars = spins ? pack?.priceStars ?? 0 : Number(amount);
+  const valid = spins ? Boolean(pack) : stars >= min && stars <= max;
   const useGram = gram && method !== 'wallet';
   const quote = crypto ? cryptoTopup(crypto, stars, useGram) : { usd: '', coins: stars * (m?.coinsPerStar ?? 1) };
 
@@ -79,12 +88,12 @@ function TopupForm({ onDone }: { onDone(): void }) {
     setBusy(true);
     try {
       if (method === 'stars') {
-        const status = await payStars('/payments/balance', { stars });
-        if (status === 'paid') success();
+        const status = spins ? await payStars('/payments/invoice', { packageId: pack!.id }) : await payStars('/payments/balance', { stars });
+        if (status === 'paid') success(spins);
         else if (status === 'failed') toast('Платёж не прошёл', 'error');
       } else {
-        const invoice = await post<{ paymentId: string; link: string }>('/payments/crypto', { provider: method, asset: useGram ? 'GRAM' : 'USDT', stars });
-        setWaiting(invoice);
+        const invoice = await post<{ paymentId: string; link: string }>('/payments/crypto', { provider: method, asset: useGram ? 'GRAM' : 'USDT', ...(spins ? { packageId: pack!.id } : { stars }) });
+        setWaiting({ ...invoice, spins });
         openTgLink(invoice.link);
       }
     } catch (err) {
@@ -99,7 +108,7 @@ function TopupForm({ onDone }: { onDone(): void }) {
       <div className="pb-1 text-center" role="status">
         <StarIcon size={64} className="float mx-auto" />
         <p className="mt-3 text-[19px] font-semibold">Ждём оплату</p>
-        <p className="mt-1 text-[15px] text-muted">Звёзды придут сами, даже если закрыть это окно. Счёт действует час.</p>
+        <p className="mt-1 text-[15px] text-muted">{waiting.spins ? 'Крутки' : 'Звёзды'} придут сами, даже если закрыть это окно. Счёт действует час.</p>
         <GlassButton variant="gold" size="lg" className="mt-5 w-full" onClick={() => openTgLink(waiting.link)}>Открыть счёт</GlassButton>
         <GlassButton variant="ghost" className="mt-1 w-full" onClick={() => setWaiting(undefined)}>Выбрать другой способ</GlassButton>
       </div>
@@ -109,6 +118,10 @@ function TopupForm({ onDone }: { onDone(): void }) {
   const chip = (on: boolean) => `min-h-[44px] rounded-[12px] px-2 text-[15px] font-semibold ${on ? 'bg-[#153766] text-[var(--link)]' : 'bg-[#2c2c2e]'}`;
   return (
     <>
+      <div className="seg-ctl mb-3" role="tablist" aria-label="Что купить">
+        <button type="button" role="tab" aria-pressed={!spins} aria-selected={!spins} disabled={busy} onClick={() => setTopup('balance')}>Баланс</button>
+        <button type="button" role="tab" aria-pressed={spins} aria-selected={spins} disabled={busy} onClick={() => setTopup('spins')}>Премиум-крутки</button>
+      </div>
       {m && m.providers.length > 0 && (
         <div className="mb-3 grid grid-cols-2 gap-2" role="group" aria-label="Способ оплаты">
           {(['stars', ...m.providers] as Method[]).map((id) => (
@@ -120,10 +133,35 @@ function TopupForm({ onDone }: { onDone(): void }) {
       )}
       {crypto && method !== 'wallet' && (
         <div className="seg-ctl mb-3" role="group" aria-label="Монета">
-          <button type="button" aria-pressed={gram} onClick={() => setGram(true)}>Gram{crypto.gramBonusPercent > 0 && <span className="text-[#5fdc7e]"> +{crypto.gramBonusPercent}%</span>}</button>
+          <button type="button" aria-pressed={gram} onClick={() => setGram(true)}>Gram{!spins && crypto.gramBonusPercent > 0 && <span className="text-[#5fdc7e]"> +{crypto.gramBonusPercent}%</span>}</button>
           <button type="button" aria-pressed={!gram} onClick={() => setGram(false)}>USDT</button>
         </div>
       )}
+      {spins ? (
+        <>
+          <ul className="section !bg-[#2c2c2e]">
+            {packages.map((p) => {
+              const total = p.spins + p.bonusSpins;
+              const on = pack?.id === p.id;
+              return (
+                <li key={p.id}>
+                  <button type="button" aria-pressed={on} disabled={!fits(p.priceStars)} onClick={() => { haptic.tick(); setPicked(p.id); }} className={`cell w-full text-left disabled:opacity-40 ${on ? 'bg-[rgba(51,144,236,0.14)]' : ''}`} style={{ gridTemplateColumns: '1fr auto' }}>
+                    <span className="t font-semibold">{total} {plural(total, 'премиум-крутка', 'премиум-крутки', 'премиум-круток')}{p.coins > 0 && ` + ${fmt(p.coins)} ★`}</span>
+                    <span className="inline-flex items-center gap-1 font-semibold">
+                      {crypto ? `${cryptoTopup(crypto, p.priceStars, false).usd.replace('.', ',')} $` : <><StarIcon size={15} />{fmt(p.priceStars)}</>}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-2 text-[13px] text-muted">
+            {multiplier > 1 && `Шанс на подарки ×${multiplier}. `}
+            {crypto && packages.some((p) => !fits(p.priceStars)) && `За крипту — от ${fmt(min)} ★.`}
+          </p>
+        </>
+      ) : (
+      <>
       <label className="flex items-center gap-2 rounded-[14px] bg-[#2c2c2e] px-4">
         <StarIcon size={24} />
         <input className="min-h-[54px] w-full min-w-0 bg-transparent text-[22px] font-bold outline-none" inputMode="numeric" aria-label="Сколько звёзд" placeholder="Сколько звёзд" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, '').slice(0, 7))} />
@@ -133,14 +171,16 @@ function TopupForm({ onDone }: { onDone(): void }) {
           <button key={n} type="button" aria-pressed={stars === n} onClick={() => setAmount(String(n))} className={chip(stars === n)}>{fmt(n)} ★</button>
         ))}
       </div>
-      {valid && (
+      </>
+      )}
+      {valid && !spins && (
         <p className="mt-3 flex justify-between text-[15px] text-muted">
           <span>На баланс придёт</span>
           <b className="text-[var(--star-text)]">{fmt(quote.coins)} ★</b>
         </p>
       )}
       <GlassButton variant="gold" size="lg" className="mt-3 w-full" disabled={busy || !valid} onClick={pay}>
-        {busy ? 'Открываем оплату…' : !valid ? `От ${fmt(min)} до ${fmt(max)} ★` : crypto ? `Оплатить ${quote.usd.replace('.', ',')} $ через ${TITLES[method as CryptoProviderId]}` : `Пополнить за ${fmt(stars)} Stars`}
+        {busy ? 'Открываем оплату…' : !valid ? spins ? 'Нет подходящих пакетов' : `От ${fmt(min)} до ${fmt(max)} ★` : crypto ? `Оплатить ${quote.usd.replace('.', ',')} $ через ${TITLES[method as CryptoProviderId]}` : `${spins ? 'Купить' : 'Пополнить'} за ${fmt(stars)} Stars`}
       </GlassButton>
     </>
   );

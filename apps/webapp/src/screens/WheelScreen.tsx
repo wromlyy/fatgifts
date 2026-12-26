@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Clock, Flame, Info, Plus } from '@phosphor-icons/react';
-import type { FeedItemDto, MeDto, PrizeDto, SpinResultDto, StarPackageDto } from '@fw/shared';
+import type { FeedItemDto, MeDto, PrizeDto, SpinResultDto } from '@fw/shared';
 import { GlassButton, GlassModal, GlassSheet, Skeleton } from '../ui/glass';
 import { GoldBurst } from '../ui/motion';
 import { Avatar, NftAttrs, PrizeImage, StarIcon, tintOf } from '../ui/common';
@@ -11,7 +11,6 @@ import { Wheel, type WheelHandle } from '../wheel/Wheel';
 import { serverNow, setMe, useFeed, useMe, useNow, useWheel } from '../hooks';
 import { demoMode, post, randomKey, ApiError } from '../lib/api';
 import { haptic, openTgLink } from '../lib/tg';
-import { payStars } from '../lib/pay';
 import { countdown, plural } from '../lib/format';
 import { errorText, guarded, useApp } from '../store';
 
@@ -26,7 +25,7 @@ export function WheelScreen() {
   const wheelRef = useRef<WheelHandle>(null);
   const [spinning, setSpinning] = useState(false);
   const [result, setResult] = useState<SpinResultDto | null>(null);
-  const [buyOpen, setBuyOpen] = useState(false);
+  const setTopup = useApp((s) => s.setTopup);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [, setFreeTick] = useState(0);
   // Режим «два колеса»: какое колесо открыто (у каждого свои призы и своя кнопка).
@@ -56,7 +55,7 @@ export function WheelScreen() {
   const spin = async (mode: 'regular' | 'premium' = canRegular ? 'regular' : 'premium') => {
     if (spinning) return;
     if ((mode === 'premium' && !canPremium) || (mode === 'regular' && !canRegular && !canPremium)) {
-      setBuyOpen(true);
+      setTopup('spins');
       return;
     }
     if (mode === 'regular' && !canRegular) mode = 'premium';
@@ -78,7 +77,7 @@ export function WheelScreen() {
       for (const k of ['inventory', 'profile', 'feed', 'tasks']) qc.invalidateQueries({ queryKey: [k] });
     } catch (err) {
       haptic.error();
-      if (err instanceof ApiError && (err.code === 'NO_SPINS' || err.code === 'NO_PREMIUM')) setBuyOpen(true);
+      if (err instanceof ApiError && (err.code === 'NO_SPINS' || err.code === 'NO_PREMIUM')) setTopup('spins');
       else toast(errorText(err), 'error');
       qc.invalidateQueries({ queryKey: ['me'] });
     } finally {
@@ -106,7 +105,7 @@ export function WheelScreen() {
             <span className="coin coin-spin"><Spin18 /></span>
             <span><b className="tabular">{regularLeft + (freeReady ? 1 : 0)}{me.paidSpins > 0 && <span className="text-[var(--star-text)]"> +{me.paidSpins}⭐</span>}</b><small>{me.paidSpins > 0 ? 'обычн. + премиум' : plural(regularLeft + (freeReady ? 1 : 0), 'крутка', 'крутки', 'круток')}</small></span>
           </span>
-          <button type="button" onClick={() => setBuyOpen(true)} aria-label="Купить прокруты за Telegram Stars" className="btn btn-primary h-11 w-11 shrink-0 rounded-full p-0">
+          <button type="button" onClick={() => setTopup('balance')} aria-label="Пополнить баланс или купить крутки" className="btn btn-primary h-11 w-11 shrink-0 rounded-full p-0">
             <Plus size={20} weight="bold" />
           </button>
         </div>
@@ -195,7 +194,6 @@ export function WheelScreen() {
       <LoseSheet open={result?.prize.type === 'EMPTY'} onClose={() => setResult(null)} onAgain={() => { setResult(null); void spin(); }} me={me} />
       {/* canSpin: есть хоть какая-то крутка (для подсказок ниже) */}
       {!canSpin && <span className="sr-only">Круток нет — купите премиум-крутки или дождитесь бесплатной</span>}
-      <BuySheet open={buyOpen} onClose={() => setBuyOpen(false)} packages={wheel.data.packages} multiplier={me.paidMultiplier} />
       <GlassSheet open={rulesOpen} onClose={() => setRulesOpen(false)} title="Правила">
         <p className="whitespace-pre-line pb-2 text-[15px] leading-relaxed text-muted">{wheel.data.rules}</p>
       </GlassSheet>
@@ -343,70 +341,6 @@ function ResultModal({ result, onClose, onAgain, me }: { result: SpinResultDto |
         </div>
       )}
     </GlassModal>
-  );
-}
-
-function BuySheet({ open, onClose, packages, multiplier }: { open: boolean; onClose(): void; packages: StarPackageDto[]; multiplier: number }) {
-  const toast = useApp((s) => s.toast);
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
-  const sel = packages.find((p) => p.id === picked) ?? packages[0];
-  const buy = async (p: StarPackageDto) => {
-    setBusy(p.id);
-    try {
-      const status = await payStars('/payments/invoice', { packageId: p.id });
-      if (status === 'paid') {
-        haptic.success();
-        toast('Оплата прошла, прокруты зачислены', 'success');
-        qc.invalidateQueries({ queryKey: ['me'] });
-        onClose();
-      } else if (status === 'failed') toast('Платёж не прошёл', 'error');
-    } catch (err) {
-      toast(errorText(err), 'error');
-    } finally {
-      setBusy(null);
-    }
-  };
-  return (
-    <GlassSheet open={open} onClose={onClose} title="Премиум-крутки за Telegram Stars">
-      <div className="mb-3 flex justify-center"><StarIcon size={72} /></div>
-      {multiplier > 1 && (
-        <div className="mb-3 flex items-center gap-3 rounded-[14px] px-3.5 py-3" style={{ background: 'linear-gradient(120deg, rgba(255,201,60,0.18), rgba(51,144,236,0.14))' }}>
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[rgba(255,201,60,0.22)] text-[17px] font-extrabold text-[var(--star-text)]">×{multiplier}</span>
-          <span className="text-[14px] leading-snug"><b className="block text-[15px]">Премиум-крутки: шанс ×{multiplier}</b>Шанс на подарки в {multiplier} раз выше, чем у обычной бесплатной крутки. Крутите их отдельной золотой кнопкой.</span>
-        </div>
-      )}
-      <ul className="section !bg-[#2c2c2e]">
-        {packages.map((p, i) => {
-          const total = p.spins + p.bonusSpins;
-          const on = sel?.id === p.id;
-          return (
-            <li key={p.id}>
-              <button type="button" aria-pressed={on} onClick={() => setPicked(p.id)} className={`cell w-full text-left ${on ? 'bg-[rgba(51,144,236,0.14)]' : ''}`} style={{ gridTemplateColumns: '54px 1fr auto' }}>
-                <span className="relative h-7 w-[54px]" aria-hidden>
-                  {Array.from({ length: Math.min(4, i + 1) }, (_, k) => (
-                    <span key={k} className="absolute top-0.5" style={{ left: k * 9, zIndex: 10 - k }}><StarIcon size={24} /></span>
-                  ))}
-                </span>
-                <span>
-                  <span className="t flex flex-wrap items-center gap-1.5 font-semibold">
-                    {total} {plural(total, 'премиум-крутка', 'премиум-крутки', 'премиум-круток')}
-                  </span>
-                </span>
-                <span className="inline-flex items-center gap-1 font-semibold"><StarIcon size={15} />{p.priceStars}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {sel && (
-        <GlassButton variant="gold" size="lg" className="mt-4 w-full" disabled={Boolean(busy)} onClick={() => buy(sel)}>
-          {busy ? 'Открываем оплату…' : <>Купить премиум-крутки за <StarIcon size={17} /> {sel.priceStars}</>}
-        </GlassButton>
-      )}
-      <p className="mt-3 text-center text-[13px] text-muted">Оплата только Telegram Stars внутри Telegram. Возвратов нет.</p>
-    </GlassSheet>
   );
 }
 
