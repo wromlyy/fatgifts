@@ -42,7 +42,7 @@ export interface GameSettings {
     maxRiskScore: number; // реферал с риском выше не засчитывается
   };
   arena: { feePercent: number };
-  road: { enabled: boolean; feePercent: number; minBet: number; maxBet: number; giftPrizes: boolean; passEasy: number; passMedium: number; passHard: number; passHardcore: number };
+  road: { enabled: boolean; feePercent: number; minBet: number; maxBet: number; giftPrizes: boolean; hitEasy: number; hitMedium: number; hitHard: number; hitHardcore: number };
   /** Пополнение через криптокошельки (сами ключи хранятся отдельно, зашифрованными). */
   crypto: { usdPerStar: number; gramBonusPercent: number; minStars: number; maxStars: number };
   economy: {
@@ -218,7 +218,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   freeSpin: { intervalMinutes: 1440 },
   referral: { friendSpins: 1, referrerSpins: 1, minSpins: 3, minHours: 24, maxRiskScore: 60 },
   arena: { feePercent: 5 },
-  road: { enabled: true, feePercent: 5, minBet: 10, maxBet: 500, giftPrizes: true, passEasy: 92, passMedium: 84, passHard: 76, passHardcore: 60 },
+  road: { enabled: true, feePercent: 5, minBet: 10, maxBet: 500, giftPrizes: true, hitEasy: 8, hitMedium: 16, hitHard: 24, hitHardcore: 40 },
   crypto: { usdPerStar: 0.015, gramBonusPercent: 5, minStars: 50, maxStars: 10_000 },
   economy: { coinsPerStar: 1, spinsPerGiftExchange: 1, coinsPerExchangeSpin: 10, dailyBonusCoins: 2 },
   captcha: {

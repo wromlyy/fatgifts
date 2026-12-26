@@ -56,7 +56,7 @@ export class RoadController {
       if (bet.amount < road.minBet || bet.amount > road.maxBet) throw Errors.validation(`Ставка от ${road.minBet} до ${road.maxBet} звёзд`);
       const stake = await this.take(tx, user, bet.amount, bet.gift);
       const seed = newSeed();
-      const crash = roadCrash(seed, road[ROAD_LEVELS[bet.level].pass], mults.length);
+      const crash = roadCrash(seed, road[ROAD_LEVELS[bet.level].hit], mults.length);
       saved.game = {
         id: randomUUID(), key: bet.key, level: bet.level, amount: bet.amount, mults,
         steps: 0, status: 'ACTIVE', payout: 0, stake, prizes: roadPrizes(bet.amount, mults, road.giftPrizes ? await this.gifts(tx) : []), seed, hash: hashSeed(roadCommit(seed, crash)), crash,
@@ -186,7 +186,7 @@ export class RoadController {
 const WINNABLE = { enabled: true, type: { in: ['REAL', 'VIRTUAL'] }, coinValue: { gt: 0 }, OR: [{ stock: null }, { stock: { gt: 0 } }] };
 const roadGift = (p: { id: string; name: string; imageUrl: string; coinValue: number }): RoadGift => ({ id: p.id, name: p.name, imageUrl: p.imageUrl, value: p.coinValue });
 const multsOf = (road: GameSettings['road']) =>
-  Object.fromEntries(ROAD_LEVEL_IDS.map((id) => [id, roadMults(id, road[ROAD_LEVELS[id].pass], road.feePercent)])) as RoadState['mults'];
+  Object.fromEntries(ROAD_LEVEL_IDS.map((id) => [id, roadMults(id, road[ROAD_LEVELS[id].hit], road.feePercent)])) as RoadState['mults'];
 const rowKey = (user: User) => `road.v1.${user.id}`;
 
 /** Пока партия идёт, seed и полоса с машиной не покидают сервер. */

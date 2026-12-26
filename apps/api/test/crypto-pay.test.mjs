@@ -19,10 +19,6 @@ function services(t) {
     if (Object.values(init.headers).some((h) => String(h).includes('bad-token'))) return json({ message: 'nope' }, 401);
     const u = new URL(url);
     switch (`${u.host}${u.pathname}`) {
-      case 'pay.crypt.bot/api/getMe': return json({ ok: true, result: { app_id: 1, name: 'Shop' } });
-      case 'pay.crypt.bot/api/getCurrencies': return json({ ok: true, result: [{ code: 'USDT' }, { code: 'TON' }] });
-      case 'pay.crypt.bot/api/createInvoice': return json({ ok: true, result: { invoice_id: 55, bot_invoice_url: 'https://t.me/CryptoBot?start=x', mini_app_invoice_url: 'https://t.me/CryptoBot/app?startapp=x' } });
-      case 'pay.crypt.bot/api/getInvoices': return json({ ok: true, result: { items: [{ invoice_id: 55, status: s.paid ? 'paid' : 'active' }] } });
       case 'pay.api.xrocket.exchange/api/v1/app-info': return json({ id: 'a', name: 'Rocket' });
       case 'pay.api.xrocket.exchange/api/v1/currencies': return json([{ code: 'USDT' }, { code: 'GRAM' }]);
       case 'pay.api.xrocket.exchange/api/v1/invoices': return json({ id: 'inv1', status: 'active', links: { telegramBotLink: 'https://t.me/xRocket?start=inv1' } }, 201);
@@ -69,20 +65,20 @@ test('цена вверх до цента, бонус Gram вниз до цел�
 test('ключ проверяется, хранится зашифрованным и наружу не отдаётся', async (t) => {
   services(t);
   const f = fixture();
-  await assert.rejects(f.api.connect('cryptobot', 'bad-token-123'), /Ключ не подходит/);
+  await assert.rejects(f.api.connect('xrocket', 'bad-token-123'), /Ключ не подходит/);
   assert.deepEqual((await f.api.methods()).providers, []);
-  await f.api.connect('cryptobot', 'good-token-1');
+  await f.api.connect('xrocket', 'good-token-1');
   assert.ok(![...f.rows.values()].join().includes('good-token-1'));
   assert.ok(!JSON.stringify([await f.api.admin(), await f.api.methods()]).includes('good-token-1'));
-  assert.deepEqual((await f.make().methods()).providers, ['cryptobot']);
+  assert.deepEqual((await f.make().methods()).providers, ['xrocket']);
   f.features.topup = false;
-  await assert.rejects(f.api.create(user, { provider: 'cryptobot', asset: 'GRAM', stars: 100 }));
+  await assert.rejects(f.api.create(user, { provider: 'xrocket', asset: 'GRAM', stars: 100 }));
   f.features.topup = true;
-  await f.api.disconnect('cryptobot');
-  await assert.rejects(f.api.create(user, { provider: 'cryptobot', asset: 'GRAM', stars: 100 }));
+  await f.api.disconnect('xrocket');
+  await assert.rejects(f.api.create(user, { provider: 'xrocket', asset: 'GRAM', stars: 100 }));
 });
 
-for (const [provider, asset, coins] of [['cryptobot', 'GRAM', 105], ['cryptobot', 'USDT', 100], ['xrocket', 'GRAM', 105], ['wallet', 'GRAM', 100]]) {
+for (const [provider, asset, coins] of [['xrocket', 'GRAM', 105], ['xrocket', 'USDT', 100], ['wallet', 'GRAM', 100]]) {
   test(`${provider} ${asset}: начисление только после оплаты и один раз`, async (t) => {
     const s = services(t);
     const f = fixture();
@@ -91,8 +87,7 @@ for (const [provider, asset, coins] of [['cryptobot', 'GRAM', 105], ['cryptobot'
     const inv = await f.api.create(user, { provider, asset, stars: 100 });
     assert.match(inv.link, /^https:\/\/t\.me\//);
     const sent = s.calls.findLast((c) => c.body).body;
-    if (provider === 'cryptobot') assert.deepEqual([sent.fiat, sent.amount, sent.accepted_assets, sent.expires_in], ['USD', '1.50', asset === 'GRAM' ? 'TON' : 'USDT', 3600]);
-    if (provider === 'xrocket') assert.deepEqual([sent.priceAmount, sent.payCurrencies, sent.expiresIn], ['1.50', ['GRAM'], 3_600_000]);
+    if (provider === 'xrocket') assert.deepEqual([sent.priceAmount, sent.payCurrencies, sent.expiresIn], ['1.50', [asset], 3_600_000]);
     if (provider === 'wallet') assert.deepEqual([sent.amount, sent.customerTelegramUserId], [{ currencyCode: 'USD', amount: '1.50' }, 777]);
     await f.make().tick();
     assert.equal(f.coins, 0);

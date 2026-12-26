@@ -5,17 +5,17 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { RoadController } = require('../dist/api/road.controller.js');
 const { roadCrash } = require('../dist/game/road-fair.js');
-const { ROAD_LEVELS, ROAD_LEVEL_IDS, roadMults, roadPayout, roadPrizes, roadRisk, roadMinPass } = require('@fw/shared');
+const { ROAD_LEVELS, ROAD_LEVEL_IDS, roadMults, roadPayout, roadPrizes, roadRisk, roadMaxHit, roadLevelError } = require('@fw/shared');
 
-const PASS = { EASY: 92, MEDIUM: 84, HARD: 76, HARDCORE: 60 };
-const M = Object.fromEntries(ROAD_LEVEL_IDS.map((id) => [id, roadMults(id, PASS[id], 5)]));
+const HIT = { EASY: 8, MEDIUM: 16, HARD: 24, HARDCORE: 40 };
+const M = Object.fromEntries(ROAD_LEVEL_IDS.map((id) => [id, roadMults(id, HIT[id], 5)]));
 const user = { id: 'u', coins: 1000 };
 const gift = (id, coinValue, stock = null) => ({ id, name: id, imageUrl: `/prizes/${id}.webp`, coinValue, stock });
 const GIFTS = [gift('heart', 15), gift('bear', 15), gift('rose', 25), gift('ring', 100)];
 
 function fixture(settings = {}) {
   const state = { rows: new Map(), coins: 1000, events: [], items: { own: { userId: 'u', status: 'OWNED', prizeId: 'bear' } }, created: [], prizes: GIFTS.map((p) => ({ ...p })) };
-  const road = { enabled: true, feePercent: 5, minBet: 10, maxBet: 500, giftPrizes: false, passEasy: 92, passMedium: 84, passHard: 76, passHardcore: 60, ...settings };
+  const road = { enabled: true, feePercent: 5, minBet: 10, maxBet: 500, giftPrizes: false, hitEasy: 8, hitMedium: 16, hitHard: 24, hitHardcore: 40, ...settings };
   const db = {
     systemMeta: {
       findUnique: async ({ where }) => state.rows.has(where.key) ? { value: state.rows.get(where.key) } : null,
@@ -70,15 +70,14 @@ const start = (f, extra = {}) => f.api.start(user, { key: k(), level: 'HARDCORE'
 
 test('комиссия одна и та же при любых шансах, множители не ниже ×1', () => {
   assert.deepEqual(ROAD_LEVEL_IDS.map((id) => M[id].at(-1)), [518, 1680, 3361, 15967]);
-  for (const level of ROAD_LEVEL_IDS) for (const pass of [PASS[level], roadMinPass(level), 70, 95]) {
-    if (pass < roadMinPass(level)) continue;
+  for (const level of ROAD_LEVEL_IDS) for (const hit of [HIT[level], roadMaxHit(level), 30, 5]) {
     let survive = 1;
-    const mults = roadMults(level, pass, 5);
+    const mults = roadMults(level, hit, 5);
     assert.equal(mults.length, ROAD_LEVELS[level].lanes);
     mults.forEach((mult, i) => {
-      survive *= 1 - roadRisk(pass, i + 1);
+      survive *= 1 - roadRisk(hit, i + 1);
       const rtp = survive * mult / 100;
-      assert.ok(survive > 0 && rtp <= 0.95 + 1e-9 && rtp > 0.94, `${level} ${pass} ${i}: ${rtp}`);
+      assert.ok(survive > 0 && rtp <= 0.95 + 1e-9 && rtp > 0.94, `${level} ${hit} ${i}: ${rtp}`);
       assert.ok(mult >= 100);
     });
   }
@@ -87,15 +86,15 @@ test('комиссия одна и та же при любых шансах, м�
 
 test('частота машин совпадает с заданным в админке шансом', () => {
   const total = 20000;
-  for (const [pass, lanes] of [[92, 14], [60, 8], [45, 8]]) {
+  for (const [hit, lanes] of [[8, 14], [40, 8], [55, 8]]) {
     let first = 0, passed = 0, expect = 1;
     for (let i = 0; i < total; i++) {
-      const lane = roadCrash(`seed-${i}`, pass, lanes);
+      const lane = roadCrash(`seed-${i}`, hit, lanes);
       if (lane === 1) first++;
       if (lane === null) passed++;
     }
-    for (let s = 1; s <= lanes; s++) expect *= 1 - roadRisk(pass, s);
-    assert.ok(Math.abs(first / total - (1 - pass / 100)) < 0.015);
+    for (let s = 1; s <= lanes; s++) expect *= 1 - roadRisk(hit, s);
+    assert.ok(Math.abs(first / total - hit / 100) < 0.015);
     assert.ok(Math.abs(passed / total - expect) < 0.015);
   }
 });
@@ -107,7 +106,7 @@ test('выигрыш начисляется один раз, полоса с м�
   assert.equal(s.game.seed, undefined);
   assert.equal('crash' in s.game, false);
   assert.equal('key' in s.game, false);
-  assert.equal(JSON.stringify(s).includes('pass'), false);
+  assert.equal(JSON.stringify(s).includes('hit'), false);
   // Хеш связывает настоящую полосу и seed; дальше полоса подменяется только ради сценария.
   const { crash, seed } = JSON.parse(f.rows.get('road.v1.u')).game;
   assert.equal(createHash('sha256').update(`${crash ?? 0}:${seed}`).digest('hex'), s.game.hash);
@@ -171,12 +170,12 @@ test('смена шансов и комиссии: начатая партия �
   const f = fixture();
   const { game: { id } } = await start(f);
   f.crash(null);
-  Object.assign(f.road, { feePercent: 20, passHardcore: 40 });
+  Object.assign(f.road, { feePercent: 20, hitHardcore: 60 });
   await f.api.step(user, { key: k(), id, step: 1 });
   const won = await f.api.cash(user, { key: k(), id });
   assert.equal(won.game.payout, roadPayout(100, M.HARDCORE[0]));
   await assert.rejects(start(f));
-  assert.deepEqual(won.mults.HARDCORE, roadMults('HARDCORE', 40, 20));
+  assert.deepEqual(won.mults.HARDCORE, roadMults('HARDCORE', 60, 20));
   assert.equal((await start(f, { mults: won.mults.HARDCORE })).game.mults[0], 200);
 });
 
@@ -232,4 +231,13 @@ test('ставка подарком: по его цене, один раз и т
   await f.api.step(user, { key: k(), id: game.id, step: 1 });
   await assert.rejects(start(f, { gift: 'own', amount: 15 }));
   assert.equal(f.items.own.status, 'EXCHANGED_COINS');
+});
+
+test('админка: недопустимые шансы отклоняются', () => {
+  const rules = { feePercent: 5, maxBet: 500, hitEasy: 8, hitMedium: 16, hitHard: 24, hitHardcore: 40 };
+  for (const id of ROAD_LEVEL_IDS) assert.equal(roadLevelError(id, rules), null);
+  assert.match(roadLevelError('EASY', { ...rules, hitEasy: 4 }), /меньше ×1/);
+  assert.match(roadLevelError('EASY', { ...rules, hitEasy: 45 }), /до 44%/);
+  assert.match(roadLevelError('HARD', { ...rules, hitHard: NaN }), /Тяжёлая/);
+  assert.match(roadLevelError('HARDCORE', { ...rules, hitHardcore: 68 }), /может дойти/);
 });

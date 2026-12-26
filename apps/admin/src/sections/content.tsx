@@ -301,7 +301,7 @@ export function ThemeEditor() {
 
 
 const SECTION_TITLES: Partial<Record<keyof GameSettings, string>> = {
-  arena: 'Арена', road: 'Дорога', crypto: 'Пополнение криптой',
+  arena: 'Арена', crypto: 'Пополнение криптой',
   chance: 'Шанс', freeSpin: 'Бесплатный прокрут', referral: 'Рефералы и холд', economy: 'Экономика', triggers: 'Автотриггеры',
   caps: 'Кепки на колесе', maintenance: 'Техработы', features: 'Флаги функций', broadcast: 'Рассылки', captcha: 'Капча', risk: 'Риск-скоринг',
 };
@@ -338,7 +338,7 @@ export function DecorSettings() {
 
 const FIELD_LABELS: Record<string, string> = {
   usdPerStar: 'Цена одной звезды, $', gramBonusPercent: 'Бонус за оплату в Gram, %', minStars: 'Минимум за раз, звёзд', maxStars: 'Максимум за раз, звёзд',
-  feePercent: 'Комиссия бота, %', minBet: 'Минимальная ставка, звёзд', maxBet: 'Максимальная ставка, звёзд', passEasy: 'Лёгкая: шанс пройти полосу, %', passMedium: 'Средняя: шанс пройти полосу, %', passHard: 'Тяжёлая: шанс пройти полосу, %', passHardcore: 'Хардкор: шанс пройти полосу, %', giftPrizes: 'Выдавать выигрыш подарками (остаток — звёздами)',
+  feePercent: 'Комиссия бота, %', minBet: 'Минимальная ставка, звёзд', maxBet: 'Максимальная ставка, звёзд', giftPrizes: 'Выдавать выигрыш подарками (остаток — звёздами)',
   basePpm: 'Базовый шанс на подарок, %', streakBonusPpmPerDay: 'Прибавка за каждый день серии, %', friendBonusPpm: 'Прибавка за каждого активного друга, %', capPpm: 'Максимальный шанс, %', boostedSpinsPerDay: 'Сколько первых прокрутов в сутки с повышенным шансом', boostedExtraPpm: 'Прибавка повышенного прокрута, %', activeFriendDays: 'Друг активен, если крутил за последние N дней', exchangeSpinChancePpm: 'Шанс прокрута, полученного обменом, %', paidMultiplier: 'Прокрут за Stars: шанс на подарок ×N', paidCapPpm: 'Максимальный шанс прокрута за Stars, %',
   intervalMinutes: 'Интервал бесплатного прокрута, мин',
   friendSpins: 'Другу при входе, прокрутов', referrerSpins: 'Пригласившему, прокрутов', minSpins: 'Холд: мин. прокрутов друга', minHours: 'Холд: мин. часов', maxRiskScore: 'Макс. риск друга',
@@ -351,8 +351,7 @@ const FIELD_LABELS: Record<string, string> = {
 
 const FIELD_HINTS: Record<string, string> = {
   usdPerStar: '0.015 = 100 звёзд за 1,50 $',
-  gramBonusPercent: 'Работает в CryptoBot и xRocket. В Wallet монету выбирает покупатель, бонуса там нет',
-  passEasy: 'Для первой полосы, дальше чуть ниже. Меньше шанс — больше множители, они пересчитаются сами', passMedium: 'Игрок процентов не видит', passHard: 'Ваш доход задаёт комиссия, а не шанс', passHardcore: 'Чем ниже шанс, тем крупнее редкие выигрыши',
+  gramBonusPercent: 'Работает в xRocket. В Wallet монету выбирает покупатель, бонуса там нет',
   emojiIds: 'Из <tg-emoji emoji-id="…">. Картинку бот получает через Bot API; можно несколько ID',
   opacity: 'Например 0.2 — мягко, 0.4 — заметно',
   emojiId: 'Из <tg-emoji emoji-id="…">: картинку получает бот. Пока бот не настроен, показывается запасная кепка',

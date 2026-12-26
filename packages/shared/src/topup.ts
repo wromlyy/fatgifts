@@ -1,4 +1,4 @@
-export type CryptoProviderId = 'cryptobot' | 'xrocket' | 'wallet';
+export type CryptoProviderId = 'xrocket' | 'wallet';
 export interface TopupMethods {
   /** Подключённые в админке кошельки. */
   providers: CryptoProviderId[];

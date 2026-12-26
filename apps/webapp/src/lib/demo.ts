@@ -212,7 +212,7 @@ export async function demoFetch<T>(method: string, path: string, body?: unknown)
     case 'GET /arena': return out(demoArena());
     case 'POST /arena/bet': return out(demoArena(b));
     case 'GET /payments/methods':
-      return out({ providers: ['cryptobot', 'xrocket', 'wallet'], usdPerStar: 0.015, gramBonusPercent: 5, minStars: 50, maxStars: 10_000, coinsPerStar: 1 } satisfies TopupMethods);
+      return out({ providers: ['xrocket', 'wallet'], usdPerStar: 0.015, gramBonusPercent: 5, minStars: 50, maxStars: 10_000, coinsPerStar: 1 } satisfies TopupMethods);
     case 'GET /road': return out(roadView());
     case 'POST /road/start':
     case 'POST /road/step':
@@ -409,8 +409,8 @@ function demoArena(bet?: Record<string, string>) {
 
 const roadGift = (p: PrizeDto): RoadGift => ({ id: p.id, name: p.name, imageUrl: p.imageUrl, value: p.coinValue });
 const roadGifts = Object.values(prizes).filter((p) => p.type === 'REAL').map(roadGift).sort((a, b) => a.value - b.value);
-const demoPass: Record<RoadLevel, number> = { EASY: 92, MEDIUM: 84, HARD: 76, HARDCORE: 60 };
-const demoMults = Object.fromEntries((Object.keys(ROAD_LEVELS) as RoadLevel[]).map((id) => [id, roadMults(id, demoPass[id], 5)])) as RoadState['mults'];
+const demoHit: Record<RoadLevel, number> = { EASY: 8, MEDIUM: 16, HARD: 24, HARDCORE: 40 };
+const demoMults = Object.fromEntries((Object.keys(ROAD_LEVELS) as RoadLevel[]).map((id) => [id, roadMults(id, demoHit[id], 5)])) as RoadState['mults'];
 const road: Pick<RoadState, 'game' | 'history'> = { game: null, history: [] };
 const roadView = (): RoadState => structuredClone({ ...road, enabled: true, fee: 5, mults: demoMults, minBet: 10, maxBet: 500, coins: state.coins, gifts: roadGifts });
 function demoRoad(path: string, b: Record<string, string>) {
@@ -427,7 +427,7 @@ function demoRoad(path: string, b: Record<string, string>) {
   }
   if (!g || g.status !== 'ACTIVE') return roadView();
   if (path === '/road/step') {
-    if (Math.random() < roadRisk(demoPass[g.level], g.steps + 1)) g.status = 'LOST';
+    if (Math.random() < roadRisk(demoHit[g.level], g.steps + 1)) g.status = 'LOST';
     else if (++g.steps === ROAD_LEVELS[g.level].lanes) g.status = 'WON';
   } else g.status = 'WON';
   if (g.status === 'ACTIVE') return roadView();

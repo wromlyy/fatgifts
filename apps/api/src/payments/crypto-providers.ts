@@ -1,9 +1,9 @@
 /**
- * Криптокошельки Telegram: @CryptoBot (Crypto Pay), @xRocket (Pay API v1), Wallet/Walt (Wallet Pay).
+ * Криптокошельки Telegram: @xRocket (Pay API v1), Wallet/Walt (Wallet Pay).
  * Только исходящие запросы: счёт выставляется в USD, оплата проверяется опросом по id счёта
  * с ключом владельца, поэтому вебхуки и их подписи не нужны.
  */
-export const CRYPTO_PROVIDERS = ['cryptobot', 'xrocket', 'wallet'] as const;
+export const CRYPTO_PROVIDERS = ['xrocket', 'wallet'] as const;
 export type CryptoProvider = (typeof CRYPTO_PROVIDERS)[number];
 export type CryptoAsset = 'GRAM' | 'USDT';
 
@@ -40,7 +40,7 @@ async function call(url: string, init: { method?: string; headers: Record<string
   }
   const json = await res.json().catch(() => null);
   if (!res.ok || !json) {
-    const reason = json?.error?.name ?? json?.title ?? json?.message ?? '';
+    const reason = json?.title ?? json?.message ?? '';
     throw new CryptoApiError(res.status === 401 || res.status === 403 ? 'Ключ не подходит' : `Сервис оплаты вернул ошибку ${res.status}${reason ? `: ${String(reason).slice(0, 120)}` : ''}`);
   }
   return json;
@@ -58,13 +58,6 @@ function gramCode(codes: string[]) {
   return code;
 }
 
-const CRYPTOBOT = 'https://pay.crypt.bot/api';
-async function cryptobot(token: string, method: string, body?: unknown) {
-  const r = await call(`${CRYPTOBOT}/${method}`, { method: body ? 'POST' : 'GET', headers: { 'Crypto-Pay-API-Token': token }, body });
-  if (!r.ok) throw new CryptoApiError(`CryptoBot: ${r.error?.name ?? 'ошибка'}`);
-  return r.result;
-}
-
 const XROCKET = 'https://pay.api.xrocket.exchange/api/v1';
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
@@ -72,23 +65,6 @@ const WALLET = 'https://pay.wallet.tg/wpay/store-api/v1';
 const walletKey = (token: string) => ({ 'Wpay-Store-Api-Key': token });
 
 export const CRYPTO_API: Record<CryptoProvider, Api> = {
-  cryptobot: {
-    async check(token) {
-      return text((await cryptobot(token, 'getMe')).name, 'название приложения');
-    },
-    async create(token, i) {
-      const asset = i.asset === 'USDT' ? 'USDT' : gramCode(((await cryptobot(token, 'getCurrencies')) as { code: string }[]).map((c) => c.code));
-      const r = await cryptobot(token, 'createInvoice', {
-        currency_type: 'fiat', fiat: 'USD', accepted_assets: asset, amount: i.usd, description: i.description, payload: i.paymentId, expires_in: i.ttlSec, allow_comments: false,
-      });
-      return { id: text(r.invoice_id, 'номер счёта'), link: text(r.mini_app_invoice_url ?? r.bot_invoice_url, 'ссылку') };
-    },
-    async status(token, id) {
-      const r = await cryptobot(token, `getInvoices?invoice_ids=${encodeURIComponent(id)}`);
-      const s = r.items?.find((x: { invoice_id: number }) => String(x.invoice_id) === id)?.status;
-      return s === 'paid' ? 'PAID' : s === 'expired' ? 'FAILED' : 'PENDING';
-    },
-  },
   xrocket: {
     async check(token) {
       return text((await call(`${XROCKET}/app-info`, { headers: bearer(token) })).name, 'название приложения');

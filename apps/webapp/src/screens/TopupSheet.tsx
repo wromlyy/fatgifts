@@ -11,7 +11,7 @@ import { GlassButton, GlassSheet } from '../ui/glass';
 
 const PRESETS = [50, 100, 250, 500, 1000, 2500];
 const STARS_MAX = 10_000;
-const TITLES: Record<CryptoProviderId, string> = { cryptobot: 'CryptoBot', xrocket: 'xRocket', wallet: 'Wallet' };
+const TITLES: Record<CryptoProviderId, string> = { xrocket: 'xRocket', wallet: 'Wallet' };
 type Method = 'stars' | CryptoProviderId;
 const fmt = (n: number) => n.toLocaleString('ru-RU');
 

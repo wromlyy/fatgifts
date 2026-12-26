@@ -239,7 +239,6 @@ export function Payments() {
 }
 
 const WALLETS: Record<string, { title: string; how: string }> = {
-  cryptobot: { title: 'CryptoBot', how: '@CryptoBot → Crypto Pay → Create App → API Token' },
   xrocket: { title: 'xRocket', how: '@xRocket → Rocket Pay → ваше приложение → API-токен (новый Pay API)' },
   wallet: { title: 'Wallet (Walt)', how: 'Кабинет Wallet Pay → магазин → API key. Сначала сервис проверит вас как продавца' },
 };
