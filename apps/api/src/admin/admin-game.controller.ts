@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { buildDropTable, DEFAULT_SETTINGS, isSafeColor, GameSettings, PPM_TOTAL, SETTINGS_SECTIONS, SettingsSection, simulate, assertOneOf, PrizeType } from '@fw/shared';
+import { ROAD_LEVEL_IDS, roadTableError, buildDropTable, DEFAULT_SETTINGS, isSafeColor, GameSettings, PPM_TOTAL, SETTINGS_SECTIONS, SettingsSection, simulate, assertOneOf, PrizeType } from '@fw/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminGuard, AdminPrincipal, Critical, CurrentAdmin, RequirePerm } from './admin-auth';
 import { AuditService } from '../common/audit.service';
@@ -456,6 +456,18 @@ export class AdminGameController {
       clean[k] = v;
     }
     if (s === 'arena' && typeof clean.feePercent === 'number' && clean.feePercent > 100) throw Errors.validation('Комиссия не выше 100%');
+    if (s === 'road') {
+      const road = { ...(await this.settings.get('road')), ...clean };
+      if (!Number.isInteger(road.minBet) || !Number.isInteger(road.maxBet) || road.minBet < 1 || road.maxBet < road.minBet || road.maxBet > 1_000_000) throw Errors.validation('Ставки «Дороги»: целые числа, минимум от 1, максимум не меньше минимума и не больше 1 000 000');
+      const wrong = ROAD_LEVEL_IDS.map((id) => roadTableError(id, road.levels?.[id], road.maxBet)).find(Boolean);
+      if (wrong) throw Errors.validation(wrong);
+    }
+    if (s === 'crypto') {
+      const c = { ...(await this.settings.get('crypto')), ...clean };
+      if (c.usdPerStar < 0.001 || c.usdPerStar > 10) throw Errors.validation('Цена звезды: от 0.001 до 10 долларов');
+      if (c.gramBonusPercent > 100) throw Errors.validation('Бонус за Gram не выше 100%');
+      if (!Number.isInteger(c.minStars) || !Number.isInteger(c.maxStars) || c.minStars < 1 || c.maxStars < c.minStars || c.maxStars > 1_000_000) throw Errors.validation('Пополнение: целые числа, максимум не меньше минимума и не больше 1 000 000');
+    }
     if (s === 'chance' && typeof clean.capPpm === 'number' && clean.capPpm > 500_000) throw Errors.validation('Потолок шанса не выше 50%');
     if (s === 'withdrawal' && typeof clean.contactUsername === 'string' && clean.contactUsername && !/^@?[A-Za-z0-9_]{4,32}$/.test(clean.contactUsername)) throw Errors.validation('Контакт для вывода: @username');
     if (s === 'welcome') {

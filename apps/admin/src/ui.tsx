@@ -131,7 +131,7 @@ export const STATUS_RU: Record<string, string> = {
   PAID: 'Оплачен', ACTIVE: 'Активен', SUSPICIOUS: 'Подозрительный', RESTRICTED: 'Ограничен', BANNED: 'Забанен',
   QUALIFIED: 'Квалифицирован', REWARDED: 'Награда выдана', DRAFT: 'Черновик', SCHEDULED: 'Запланирована', RUNNING: 'Идёт', PAUSED: 'Пауза', DONE: 'Завершена', CANCELLED: 'Отменена',
   OPEN: 'Открыто', ANSWERED: 'Отвечено', CLOSED: 'Закрыто', CONNECTED: 'Подключён', ERROR: 'Ошибка', DISCONNECTED: 'Отключён',
-  SPIN_PACKAGE: 'Пакет прокрутов', TOPUP_EXCHANGE: 'Доплата за подарок', PROMO_BUNDLE: 'Акционный набор',
+  SPIN_PACKAGE: 'Пакет прокрутов', BALANCE_TOPUP: 'Пополнение баланса', TOPUP_EXCHANGE: 'Доплата за подарок', PROMO_BUNDLE: 'Акционный набор',
 };
 export const ru = (v: string | null | undefined) => (v ? STATUS_RU[v] ?? v : '—');
 

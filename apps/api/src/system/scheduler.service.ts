@@ -7,6 +7,7 @@ import { LifecycleService } from '../common/lifecycle.service';
 import { KvService } from '../common/kv.service';
 import { GiveawaysService } from '../giveaways/giveaways.service';
 import { GiftAccountService } from '../gifts/gift-account.service';
+import { CryptoPayService } from '../payments/crypto-pay.service';
 import { loadEnv } from '../config/env';
 import { stat } from 'node:fs/promises';
 import { addDays, dayKey } from '../common/util';
@@ -27,6 +28,7 @@ export class SchedulerService implements OnModuleInit, OnApplicationShutdown {
     private readonly kv: KvService,
     private readonly giveaways: GiveawaysService,
     private readonly giftAccount: GiftAccountService,
+    private readonly crypto: CryptoPayService,
   ) {}
 
   onModuleInit() {
@@ -37,6 +39,7 @@ export class SchedulerService implements OnModuleInit, OnApplicationShutdown {
     this.every(5 * 60_000, 'daily-backup', () => this.dailyBackup());
     this.every(10 * 60_000, 'auto-backup', () => this.autoBackup());
     this.every(6 * 3_600_000, 'cleanup', () => this.cleanup());
+    this.every(20_000, 'crypto-payments', () => (this.cryptoRun ??= this.crypto.tick().finally(() => (this.cryptoRun = null))));
     this.every(30_000, 'giveaways', () => this.giveaways.tick());
     // Баланс Stars подарочного аккаунта обновляется сам (виден в админке).
     this.every(60_000, 'gift-balance', async () => {
@@ -56,6 +59,9 @@ export class SchedulerService implements OnModuleInit, OnApplicationShutdown {
     t.unref();
     this.timers.push(t);
   }
+
+  /** Медленный сервис оплаты не должен запускать второй обход поверх первого. */
+  private cryptoRun: Promise<void> | null = null;
 
   private lastAutoBackup = 0;
 

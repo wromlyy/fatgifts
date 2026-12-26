@@ -10,6 +10,8 @@ import { WithdrawalService } from '../gifts/withdrawal.service';
 import { GiftQueueService } from '../gifts/gift-queue.service';
 import { GiftAccountService } from '../gifts/gift-account.service';
 import { SessionFileError } from '../gifts/session-file';
+import { CryptoPayService } from '../payments/crypto-pay.service';
+import { CRYPTO_PROVIDERS } from '../payments/crypto-providers';
 import { PaymentsService } from '../payments/payments.service';
 import { ChannelsService } from '../channels/channels.service';
 import { BroadcastService, ButtonsSchema, SegmentSchema } from '../bot/broadcast.service';
@@ -52,6 +54,7 @@ export class AdminOpsController {
     private readonly chats: ChatsService,
     private readonly messaging: MessagingService,
     private readonly bot: BotService,
+    private readonly crypto: CryptoPayService,
   ) {}
 
   // ================================================================ 5. Заявки на вывод
@@ -368,6 +371,31 @@ export class AdminOpsController {
       this.account.record(),
     ]);
     return { items, total, summary: { day: d, week: w, month: m, all }, giftAccountBalance: rec.starsBalance };
+  }
+
+  @Get('crypto')
+  @RequirePerm('system.manage')
+  cryptoList() {
+    return this.crypto.admin();
+  }
+
+  @Put('crypto/:provider')
+  @RequirePerm('system.manage')
+  async cryptoConnect(@Param('provider') id: string, @Body() body: unknown, @CurrentAdmin() admin: AdminPrincipal) {
+    const provider = z.enum(CRYPTO_PROVIDERS).parse(id);
+    const { token } = z.object({ token: z.string().trim().min(10).max(4000).regex(/^[\x21-\x7e]+$/) }).parse(body);
+    const r = await this.crypto.connect(provider, token);
+    await this.audit.admin(admin, 'crypto.connect', provider, { name: r.name });
+    return r;
+  }
+
+  @Delete('crypto/:provider')
+  @RequirePerm('system.manage')
+  async cryptoDisconnect(@Param('provider') id: string, @CurrentAdmin() admin: AdminPrincipal) {
+    const provider = z.enum(CRYPTO_PROVIDERS).parse(id);
+    await this.crypto.disconnect(provider);
+    await this.audit.admin(admin, 'crypto.disconnect', provider);
+    return { ok: true };
   }
 
   @Get('packages')

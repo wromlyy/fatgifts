@@ -265,9 +265,9 @@ export async function runSeed(prisma: PrismaClient) {
     await prisma.starPackage.createMany({
       data: [
         { title: '1 прокрут', spins: 1, bonusSpins: 0, priceStars: 10, sortOrder: 1 },
-        { title: '5 прокрутов', spins: 5, bonusSpins: 1, priceStars: 45, sortOrder: 2 },
-        { title: '10 прокрутов', spins: 10, bonusSpins: 3, priceStars: 85, sortOrder: 3, badge: 'Выгодно' },
-        { title: '50 прокрутов', spins: 50, bonusSpins: 20, priceStars: 400, sortOrder: 4, badge: 'Максимум' },
+        { title: '5 прокрутов', spins: 5, bonusSpins: 0, priceStars: 50, sortOrder: 2 },
+        { title: '10 прокрутов', spins: 10, bonusSpins: 0, priceStars: 100, sortOrder: 3 },
+        { title: '50 прокрутов', spins: 50, bonusSpins: 0, priceStars: 500, sortOrder: 4 },
       ],
     });
   }

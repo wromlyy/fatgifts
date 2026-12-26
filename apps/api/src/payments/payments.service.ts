@@ -22,7 +22,7 @@ interface Granted {
 }
 
 /**
- * Только Telegram Stars (XTR): createInvoiceLink → pre_checkout_query →
+ * Telegram Stars (XTR); криптокошельки — в CryptoPayService: createInvoiceLink → pre_checkout_query →
  * successful_payment. Идемпотентность по telegram_payment_charge_id и
  * условному переходу PENDING → PAID. Возвратов Stars нет.
  */
@@ -69,6 +69,17 @@ export class PaymentsService {
     const total = pkg.spins + pkg.bonusSpins;
     const desc = `${total} прокрутов${pkg.bonusSpins ? ` (включая ${pkg.bonusSpins} бонусных)` : ''}${pkg.coins ? ` и ${pkg.coins} звёзд на баланс` : ''}`;
     return { paymentId: payment.id, link: await this.invoiceLink(payment, pkg.title, desc) };
+  }
+
+  /** Пополнение баланса внутренних звёзд на любую сумму. */
+  async createBalanceInvoice(user: User, stars: number) {
+    if (!(await this.settings.get('features')).topup) throw Errors.notAllowed('Функция отключена');
+    // Начисление фиксируется в счёте: смена курса не меняет уже выставленный.
+    const coins = stars * (await this.settingsEconomy()).coinsPerStar;
+    const payment = await this.prisma.payment.create({
+      data: { userId: user.id, purpose: 'BALANCE_TOPUP', payload: `c_${randomToken(12)}`, amountStars: stars, metaJson: JSON.stringify({ coins }) },
+    });
+    return { paymentId: payment.id, link: await this.invoiceLink(payment, 'Пополнение баланса', `${coins} звёзд на баланс в приложении`) };
   }
 
   /** Взнос за участие в розыгрыше (Telegram Stars). Участие засчитывается после оплаты. */
@@ -176,6 +187,10 @@ export class PaymentsService {
           await tx.user.update({ where: { id: payment.userId }, data: { coins: { increment: coins } } });
           granted.coins = coins;
         }
+      } else if (payment.purpose === 'BALANCE_TOPUP') {
+        const { coins } = parseJson<{ coins: number }>(payment.metaJson, { coins: sp.total_amount });
+        await tx.user.update({ where: { id: payment.userId }, data: { coins: { increment: coins }, starsSpent: { increment: sp.total_amount } } });
+        granted.coins = coins;
       } else if (payment.purpose === 'GIVEAWAY_ENTRY') {
         // Взнос за участие в розыгрыше: билет создаётся только после оплаты.
         const meta = parseJson<{ giveawayId: string }>(payment.metaJson, { giveawayId: '' });
@@ -236,12 +251,14 @@ export class PaymentsService {
   }
 
   async summary(from: Date) {
-    const [paid, giftCost] = await Promise.all([
-      this.prisma.payment.aggregate({ where: { status: 'PAID', paidAt: { gte: from } }, _sum: { amountStars: true }, _count: true }),
+    const [paid, crypto, giftCost] = await Promise.all([
+      this.prisma.payment.aggregate({ where: { status: 'PAID', currency: 'XTR', paidAt: { gte: from } }, _sum: { amountStars: true }, _count: true }),
+      this.prisma.payment.aggregate({ where: { status: 'PAID', currency: 'USD', paidAt: { gte: from } }, _sum: { amountStars: true }, _count: true }),
       this.prisma.giftDispatch.aggregate({ where: { status: 'SENT', finishedAt: { gte: from } }, _sum: { starsCost: true }, _count: true }),
     ]);
     const income = paid._sum.amountStars ?? 0;
     const spent = giftCost._sum.starsCost ?? 0;
-    return { income, incomeCount: paid._count, giftsCost: spent, giftsSent: giftCost._count, margin: income - spent };
+    // Крипта приходит в кошелёк, а не в Stars: показываем отдельно и в маржу не складываем.
+    return { cryptoStars: crypto._sum.amountStars ?? 0, cryptoCount: crypto._count, income, incomeCount: paid._count, giftsCost: spent, giftsSent: giftCost._count, margin: income - spent };
   }
 }

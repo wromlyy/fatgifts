@@ -14,6 +14,7 @@ import { Payments, Referrals, Withdrawals } from './sections/money';
 import { Broadcasts, Channels, Support } from './sections/comms';
 import { Campaigns, Content, SettingsPage, Tasks } from './sections/content';
 import { Gift, Logs, Risk, System } from './sections/ops';
+import { Road } from './sections/road';
 import { Giveaways } from './sections/giveaways';
 import { GiftShop } from './sections/giftshop';
 import { IpSection } from './sections/ip';
@@ -24,7 +25,7 @@ initTelegram();
 interface Admin { telegramId: string; role: string; permissions: Permission[]; token?: string }
 
 const PAGES: Record<string, ComponentType> = {
-  dashboard: Dashboard, giveaways: Giveaways, users: Users, prizes: Prizes, wheel: WheelEditor, withdrawals: Withdrawals, referrals: Referrals,
+  dashboard: Dashboard, giveaways: Giveaways, users: Users, prizes: Prizes, wheel: WheelEditor, road: Road, withdrawals: Withdrawals, referrals: Referrals,
   payments: Payments, channels: Channels, broadcasts: Broadcasts, tasks: Tasks, campaigns: Campaigns, content: Content,
   settings: () => <SettingsPage />, logs: Logs, gift: Gift, support: Support, system: System, risk: Risk, nft: Nft, giftshop: GiftShop, ip: IpSection,
 };

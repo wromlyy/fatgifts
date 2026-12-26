@@ -3,7 +3,7 @@
  * Никаких реальных данных и платежей. В интерфейсе показывается метка «Демо».
  * Структуры совпадают с DTO из @fw/shared.
  */
-import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, type ArenaState } from '@fw/shared';
+import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, DEFAULT_SETTINGS, ROAD_LEVELS, roadPayout, roadPrizes, type ArenaState, type RoadGift, type RoadLevel, type RoadState, type TopupMethods } from '@fw/shared';
 import type {
   ChannelGateDto,
   FeedItemDto,
@@ -180,9 +180,9 @@ const feed: FeedItemDto[] = Array.from({ length: 14 }, (_, i) => {
 
 const packages: StarPackageDto[] = [
   { id: 'p1', title: '1 прокрут', spins: 1, bonusSpins: 0, coins: 0, priceStars: 10, badge: null, isPromo: false },
-  { id: 'p2', title: '5 прокрутов', spins: 5, bonusSpins: 1, coins: 0, priceStars: 45, badge: null, isPromo: false },
-  { id: 'p3', title: '10 прокрутов', spins: 10, bonusSpins: 3, coins: 0, priceStars: 85, badge: 'Выгодно', isPromo: false },
-  { id: 'p4', title: '50 прокрутов', spins: 50, bonusSpins: 20, coins: 0, priceStars: 400, badge: 'Максимум', isPromo: false },
+  { id: 'p2', title: '5 прокрутов', spins: 5, bonusSpins: 0, coins: 0, priceStars: 50, badge: null, isPromo: false },
+  { id: 'p3', title: '10 прокрутов', spins: 10, bonusSpins: 0, coins: 0, priceStars: 100, badge: null, isPromo: false },
+  { id: 'p4', title: '50 прокрутов', spins: 50, bonusSpins: 0, coins: 0, priceStars: 500, badge: null, isPromo: false },
 ];
 
 const tasks: TaskDto[] = [
@@ -211,6 +211,12 @@ export async function demoFetch<T>(method: string, path: string, body?: unknown)
   switch (route) {
     case 'GET /arena': return out(demoArena());
     case 'POST /arena/bet': return out(demoArena(b));
+    case 'GET /payments/methods':
+      return out({ providers: ['xrocket', 'wallet'], usdPerStar: 0.015, gramBonusPercent: 5, minStars: 50, maxStars: 10_000, coinsPerStar: 1 } satisfies TopupMethods);
+    case 'GET /road': return out(roadView());
+    case 'POST /road/start':
+    case 'POST /road/step':
+    case 'POST /road/cash': return out(demoRoad(path, b));
     case 'POST /auth/telegram':
       return out({ token: 'demo', me: me(), deviceHash: null });
     case 'GET /auth/me':
@@ -298,8 +304,10 @@ export async function demoFetch<T>(method: string, path: string, body?: unknown)
     }
     case 'POST /inventory/purchase':
     case 'POST /payments/invoice':
+    case 'POST /payments/balance':
+    case 'POST /payments/crypto':
     case 'POST /inventory/topup':
-      throw new ApiError(503, 'DEMO', 'Оплата Stars доступна только внутри Telegram');
+      throw new ApiError(503, 'DEMO', 'Оплата доступна только внутри Telegram');
     case 'POST /inventory/buy': {
       const p = Object.values(prizes).find((x) => x.id === b.prizeId);
       if (!p || state.coins < p.coinValue) throw new ApiError(403, 'NOT_ALLOWED', 'Недостаточно звёзд');
@@ -397,4 +405,39 @@ function demoArena(bet?: Record<string, string>) {
     demoKeys.add(bet.key);
   }
   return structuredClone({ ...arena, now });
+}
+
+const roadGift = (p: PrizeDto): RoadGift => ({ id: p.id, name: p.name, imageUrl: p.imageUrl, value: p.coinValue });
+const roadGifts = Object.values(prizes).filter((p) => p.type === 'REAL').map(roadGift).sort((a, b) => a.value - b.value);
+const demoLevels = DEFAULT_SETTINGS.road.levels;
+const demoMults = Object.fromEntries((Object.keys(ROAD_LEVELS) as RoadLevel[]).map((id) => [id, demoLevels[id].mults])) as RoadState['mults'];
+const road: Pick<RoadState, 'game' | 'history'> = { game: null, history: [] };
+const roadView = (): RoadState => structuredClone({ ...road, enabled: true, mults: demoMults, minBet: 10, maxBet: 500, coins: state.coins, gifts: roadGifts });
+function demoRoad(path: string, b: Record<string, string>) {
+  const g = road.game;
+  if (path === '/road/start') {
+    const amount = Number(b.amount);
+    const i = b.gift ? state.inventory.findIndex((x) => x.id === b.gift && x.status === 'OWNED' && x.prize.coinValue === amount) : -1;
+    if ((b.gift ? i < 0 : state.coins < amount) || g?.status === 'ACTIVE') throw new ApiError(400, 'VALIDATION', 'Ставка недоступна');
+    const stake = b.gift ? roadGift(state.inventory.splice(i, 1)[0].prize) : undefined;
+    if (!stake) state.coins -= amount;
+    const level = b.level as RoadLevel;
+    road.game = { id: b.key, level, amount, mults: demoMults[level], steps: 0, status: 'ACTIVE', payout: 0, stake, prizes: roadPrizes(amount, demoMults[level], roadGifts), hash: 'демо' };
+    return roadView();
+  }
+  if (!g || g.status !== 'ACTIVE') return roadView();
+  if (path === '/road/step') {
+    if (Math.random() < demoLevels[g.level].hits[g.steps] / 100) g.status = 'LOST';
+    else if (++g.steps === ROAD_LEVELS[g.level].lanes) g.status = 'WON';
+  } else g.status = 'WON';
+  if (g.status === 'ACTIVE') return roadView();
+  const mult = g.status === 'WON' ? g.mults[g.steps - 1] : 0;
+  g.payout = roadPayout(g.amount, mult);
+  const gift = g.status === 'WON' ? g.prizes[g.steps - 1] : null;
+  if (g.status === 'WON') g.won = { gift, coins: g.payout - (gift?.value ?? 0) };
+  state.coins += g.won?.coins ?? 0;
+  const prize = gift && Object.values(prizes).find((p) => p.id === gift.id);
+  if (prize) state.inventory.unshift({ id: `road-${g.id}`, status: 'OWNED', createdAt: new Date().toISOString(), prize });
+  road.history = [{ id: g.id, level: g.level, amount: g.amount, mult, payout: g.payout, gift: gift?.name }, ...road.history].slice(0, 20);
+  return roadView();
 }

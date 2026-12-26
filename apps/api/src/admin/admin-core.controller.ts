@@ -190,7 +190,7 @@ export class AdminCoreController {
       const [u, s, p] = await Promise.all([
         this.prisma.user.count({ where: { createdAt: { gte: from, lt: to } } }),
         this.prisma.spin.count({ where: { createdAt: { gte: from, lt: to } } }),
-        this.prisma.payment.aggregate({ where: { status: 'PAID', paidAt: { gte: from, lt: to } }, _sum: { amountStars: true } }),
+        this.prisma.payment.aggregate({ where: { status: 'PAID', currency: 'XTR', paidAt: { gte: from, lt: to } }, _sum: { amountStars: true } }),
       ]);
       series.push({ day: from.toISOString().slice(0, 10), users: u, spins: s, stars: p._sum.amountStars ?? 0 });
     }

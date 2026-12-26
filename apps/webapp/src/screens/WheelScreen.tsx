@@ -9,8 +9,9 @@ import { CapsCard } from './CapsCard';
 import { LoseSheet } from './LoseSheet';
 import { Wheel, type WheelHandle } from '../wheel/Wheel';
 import { serverNow, setMe, useFeed, useMe, useNow, useWheel } from '../hooks';
-import { demoMode, get, post, randomKey, ApiError } from '../lib/api';
-import { haptic, openInvoice, openTgLink } from '../lib/tg';
+import { demoMode, post, randomKey, ApiError } from '../lib/api';
+import { haptic, openTgLink } from '../lib/tg';
+import { payStars } from '../lib/pay';
 import { countdown, plural } from '../lib/format';
 import { errorText, guarded, useApp } from '../store';
 
@@ -44,7 +45,7 @@ export function WheelScreen() {
 
   const freeAt = me.nextFreeSpinAt ? new Date(me.nextFreeSpinAt).getTime() : 0;
   const freeReady = me.freeSpinAvailable || (freeAt > 0 && freeAt <= serverNow());
-  // Обычные крутки: бесплатная раз в 24 часа + бонусные (задания, друзья). Премиум — купленные за Stars, шанс ×N.
+  // Обычные крутки: бесплатная раз в 24 часа + бонусные (задания, друзья). Премиум — купленные за Stars.
   const regularLeft = Math.max(0, me.spinsBalance - me.paidSpins);
   const canRegular = freeReady || regularLeft > 0;
   // Премиум-крутка: купленная за Stars или за звёзды с баланса (цена — в админке).
@@ -144,17 +145,17 @@ export function WheelScreen() {
         >
           <StarIcon size={20} />
           {me.paidSpins > 0
-            ? `Премиум-крутка${dual ? '' : ` · шанс ×${me.paidMultiplier}`} · ${me.paidSpins}`
+            ? `Премиум-крутка · шанс ×${me.paidMultiplier} · ${me.paidSpins}`
             : canPremium
-              ? `Премиум-крутка за ${coinPrice} звёзд${dual ? '' : ` · шанс ×${me.paidMultiplier}`}`
-              : `Купить премиум-крутки${dual ? '' : ` · шанс ×${me.paidMultiplier}`}`}
+              ? `Премиум-крутка за ${coinPrice} звёзд · шанс ×${me.paidMultiplier}`
+              : `Купить премиум-крутки · шанс ×${me.paidMultiplier}`}
         </button>
         )}
         <p className="text-center text-[13px] text-muted">
           {dual
             ? view === 'regular'
               ? 'Обычное колесо — бесплатная крутка раз в 24 часа.'
-              : `Премиум-колесо — дорогие подарки. Крутка — за Telegram Stars${coinPrice > 0 ? ` или ${coinPrice} звёзд с баланса` : ''}.`
+              : `Премиум-колесо — дорогие подарки. Крутка — за Telegram Stars${coinPrice > 0 ? ` или ${coinPrice} звёзд с баланса` : ''}, шанс на подарки ×${me.paidMultiplier}.`
             : `Обычная — бесплатно раз в 24 часа. Премиум — за Telegram Stars${coinPrice > 0 ? ` или ${coinPrice} звёзд с баланса` : ''}, шанс на подарки ×${me.paidMultiplier}.`}
         </p>
       </div>
@@ -194,7 +195,7 @@ export function WheelScreen() {
       <LoseSheet open={result?.prize.type === 'EMPTY'} onClose={() => setResult(null)} onAgain={() => { setResult(null); void spin(); }} me={me} />
       {/* canSpin: есть хоть какая-то крутка (для подсказок ниже) */}
       {!canSpin && <span className="sr-only">Круток нет — купите премиум-крутки или дождитесь бесплатной</span>}
-      <BuySheet open={buyOpen} onClose={() => setBuyOpen(false)} packages={wheel.data.packages} multiplier={dual ? 1 : me.paidMultiplier} />
+      <BuySheet open={buyOpen} onClose={() => setBuyOpen(false)} packages={wheel.data.packages} multiplier={me.paidMultiplier} />
       <GlassSheet open={rulesOpen} onClose={() => setRulesOpen(false)} title="Правила">
         <p className="whitespace-pre-line pb-2 text-[15px] leading-relaxed text-muted">{wheel.data.rules}</p>
       </GlassSheet>
@@ -350,23 +351,14 @@ function BuySheet({ open, onClose, packages, multiplier }: { open: boolean; onCl
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
-  const sel = packages.find((p) => p.id === picked) ?? packages.find((p) => p.badge) ?? packages[0];
+  const sel = packages.find((p) => p.id === picked) ?? packages[0];
   const buy = async (p: StarPackageDto) => {
     setBusy(p.id);
     try {
-      const inv = await post<{ paymentId: string; link: string }>('/payments/invoice', { packageId: p.id });
-      const status = await openInvoice(inv.link);
+      const status = await payStars('/payments/invoice', { packageId: p.id });
       if (status === 'paid') {
         haptic.success();
-        toast('Оплата прошла, прокруты зачисляются', 'success');
-        for (let i = 0; i < 10; i++) {
-          const r = await get<{ status: string; me: MeDto }>(`/payments/${inv.paymentId}`).catch(() => null);
-          if (r?.status === 'PAID') {
-            setMe(r.me);
-            break;
-          }
-          await new Promise((res) => setTimeout(res, 1200));
-        }
+        toast('Оплата прошла, прокруты зачислены', 'success');
         qc.invalidateQueries({ queryKey: ['me'] });
         onClose();
       } else if (status === 'failed') toast('Платёж не прошёл', 'error');
@@ -400,9 +392,7 @@ function BuySheet({ open, onClose, packages, multiplier }: { open: boolean; onCl
                 <span>
                   <span className="t flex flex-wrap items-center gap-1.5 font-semibold">
                     {total} {plural(total, 'премиум-крутка', 'премиум-крутки', 'премиум-круток')}
-                    {p.badge && <span className="pill pill-blue">{p.badge}</span>}
                   </span>
-                  <span className="s">{p.bonusSpins > 0 ? `${p.spins} + ${p.bonusSpins} бонусных` : 'без бонуса'}</span>
                 </span>
                 <span className="inline-flex items-center gap-1 font-semibold"><StarIcon size={15} />{p.priceStars}</span>
               </button>

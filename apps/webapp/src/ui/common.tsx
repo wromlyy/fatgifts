@@ -1,7 +1,9 @@
 import type { PrizeDto } from '@fw/shared';
+import { Plus } from '@phosphor-icons/react';
 import { CountUp } from './motion';
 import { demoMode } from '../lib/api';
 import { cx } from './glass';
+import { useApp } from '../store';
 
 /** Мягкий цветной фон под подарком (как у подарков Telegram). */
 const TINT: Record<string, string> = {
@@ -99,11 +101,13 @@ export function RewardIcons({ coins, spins, size = 13 }: { coins: number; spins:
 }
 
 export function CoinBalance({ coins }: { coins: number }) {
+  const setTopup = useApp((s) => s.setTopup);
   return (
-    <div className="flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#1c1c1e] py-1.5 pl-2 pr-3.5" aria-label={`Баланс: ${coins} звёзд`}>
+    <button type="button" className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#1c1c1e] py-1 pl-2 pr-1" aria-label={`Баланс: ${coins} звёзд. Пополнить`} onClick={() => setTopup(true)}>
       <StarIcon />
       <CountUp value={coins} className="text-[15px] font-bold" />
-    </div>
+      <span className="ml-1 grid h-9 w-9 place-items-center rounded-full bg-[var(--btn)] text-white"><Plus size={16} weight="bold" aria-hidden /></span>
+    </button>
   );
 }
 
