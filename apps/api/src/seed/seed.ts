@@ -7,7 +7,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import { applyPremiumChances } from './premium-chances';
-import { DEFAULT_CONTENT, DEFAULT_SETTINGS, SETTINGS_SECTIONS } from '@fw/shared';
+import { DEFAULT_CONTENT, DEFAULT_SETTINGS, ROAD_LEVEL_IDS, SETTINGS_SECTIONS, roadTable, type GameSettings, type RoadLevel, type RoadTable } from '@fw/shared';
 
 interface SeedPrize {
   slug: string;
@@ -51,10 +51,10 @@ export const SEED_PRIZES: SeedPrize[] = [
   gift('gem', 'Алмаз', '5170521118301225164', 100, 0, 11),
   gift('angel', 'Мишка-ангел', '5868290979907241513', 50, 0, 12),
   // Кепки вместо звёзд: 1 кепка за сектор; N кепок (settings.caps.target, по умолчанию 4) = Мишка.
-  { slug: 'caps', name: 'Кепка', type: 'CAPS', imageUrl: '/api/caps/icon', coinValue: 0, coinsAmount: 1, weightPpm: 150_000, starCost: 0, withdrawable: false, visualWeight: 10, sortOrder: 19, color: null },
+  { slug: 'caps', name: 'Кепка', type: 'CAPS', imageUrl: '/api/caps/icon', coinValue: 0, coinsAmount: 1, weightPpm: 80_000, starCost: 0, withdrawable: false, visualWeight: 10, sortOrder: 19, color: null },
   // Звёзды на колесе больше не выпадают (вес 0); приз оставлен для старых прокрутов в истории.
   { slug: 'coins', name: 'Звёзды', type: 'COINS', imageUrl: '/prizes/star.svg', coinValue: 0, coinsAmount: 3, weightPpm: 0, starCost: 0, withdrawable: false, visualWeight: 10, sortOrder: 20, color: null },
-  { slug: 'empty', name: 'Мимо', type: 'EMPTY', imageUrl: '/prizes/empty.svg', coinValue: 0, weightPpm: 840_000, starCost: 0, withdrawable: false, visualWeight: 10, sortOrder: 30, color: null },
+  { slug: 'empty', name: 'Мимо', type: 'EMPTY', imageUrl: '/prizes/empty.svg', coinValue: 0, weightPpm: 910_000, starCost: 0, withdrawable: false, visualWeight: 10, sortOrder: 30, color: null },
 ];
 
 /** Порядок секторов: каждый выигрываемый приз есть на колесе, «Мимо» — между подарками. */
@@ -106,6 +106,49 @@ export async function addAngelToWheels(prisma: PrismaClient) {
       const share = Math.floor(donor.prize[field] / 2);
       await tx.prize.update({ where: { id: donor.prizeId }, data: { [field]: { decrement: share } } });
       await tx.prize.update({ where: { id: angel.id }, data: { [field]: share } });
+    }
+    await tx.setting.create({ data: { key, value: 'applied', updatedBy: 'seed' } });
+  });
+}
+
+/** Прежние таблицы «Дороги» по умолчанию: одинаковый возврат 95% на всех полосах. */
+const OLD_ROAD_HIT: Record<RoadLevel, number> = { EASY: 8, MEDIUM: 16, HARD: 24, HARDCORE: 40 };
+export function oldRoadTable(level: RoadLevel): RoadTable {
+  const { hits } = roadTable(level, OLD_ROAD_HIT[level], 5);
+  let value = 95;
+  return { hits, mults: hits.map((h) => Math.max(100, Math.floor((value /= 1 - h / 100) + 1e-9))) };
+}
+const OLD_CHANCE: Record<string, number> = { basePpm: 10_000, streakBonusPpmPerDay: 3_000, friendBonusPpm: 5_000, capPpm: 100_000, boostedExtraPpm: 5_000, exchangeSpinChancePpm: 10_000, paidCapPpm: 300_000 };
+
+/** Однократно усложняет игру на существующей базе. Меняются только значения по умолчанию, которые админ не правил. */
+export async function makeHarder(prisma: PrismaClient) {
+  const key = 'upgrade.harder-20261226';
+  await prisma.$transaction(async (tx) => {
+    if (await tx.setting.findUnique({ where: { key } })) return;
+    const road = await tx.setting.findUnique({ where: { key: 'settings.road' } });
+    if (road) {
+      const v = JSON.parse(road.value) as GameSettings['road'];
+      for (const level of ROAD_LEVEL_IDS) {
+        const old = oldRoadTable(level);
+        const now = v.levels?.[level];
+        if (!now || (String(now.hits) === String(old.hits) && String(now.mults) === String(old.mults))) v.levels = { ...v.levels, [level]: DEFAULT_SETTINGS.road.levels[level] };
+      }
+      await tx.setting.update({ where: { key: road.key }, data: { value: JSON.stringify(v) } });
+    }
+    const chance = await tx.setting.findUnique({ where: { key: 'settings.chance' } });
+    if (chance) {
+      const v = JSON.parse(chance.value) as Record<string, number>;
+      // Шансы связаны между собой (база не выше потолка), поэтому меняем их только все вместе.
+      if (Object.entries(OLD_CHANCE).every(([k, x]) => v[k] === x)) {
+        for (const k of Object.keys(OLD_CHANCE)) v[k] = (DEFAULT_SETTINGS.chance as Record<string, number>)[k];
+        await tx.setting.update({ where: { key: chance.key }, data: { value: JSON.stringify(v) } });
+      }
+    }
+    const caps = await tx.prize.findUnique({ where: { slug: 'caps' } });
+    const empty = await tx.prize.findUnique({ where: { slug: 'empty' } });
+    if (caps?.weightPpm === 150_000 && empty) {
+      await tx.prize.update({ where: { id: caps.id }, data: { weightPpm: 80_000 } });
+      await tx.prize.update({ where: { id: empty.id }, data: { weightPpm: { increment: 70_000 } } });
     }
     await tx.setting.create({ data: { key, value: 'applied', updatedBy: 'seed' } });
   });
@@ -259,6 +302,7 @@ export async function runSeed(prisma: PrismaClient) {
 
   await applyPremiumChances(prisma);
   await addAngelToWheels(prisma);
+  await makeHarder(prisma);
 
   // 5. Пакеты прокрутов за Stars
   if ((await prisma.starPackage.count()) === 0) {

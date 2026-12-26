@@ -68,15 +68,28 @@ let n = 0;
 const k = () => `test-key-${++n}`;
 const start = (f, extra = {}) => f.api.start(user, { key: k(), level: 'HARDCORE', amount: 100, mults: M[extra.level] ?? M.HARDCORE, ...extra });
 
-test('настройки по умолчанию и автозаполнение: возврат одинаков на всех полосах', () => {
-  assert.deepEqual(ROAD_LEVEL_IDS.map((id) => M[id][0]), [103, 113, 125, 158]);
+test('настройки по умолчанию и автозаполнение: до ×2 трудно дойти, дальше возврат одинаков', () => {
+  assert.deepEqual(ROAD_LEVEL_IDS.map((id) => M[id][0]), [107, 113, 122, 141]);
   for (const level of ROAD_LEVEL_IDS) {
     assert.equal(roadTableError(level, LEVELS[level], 500), null);
-    for (const [hit, fee] of [[LEVELS[level].hits[0], 5], [30, 10]]) {
+    for (const [hit, fee] of [[LEVELS[level].hits[0], 40], [30, 10]]) {
       const table = roadTable(level, hit, fee);
       assert.equal(table.hits.length, ROAD_LEVELS[level].lanes);
-      for (const r of roadReturns(table)) assert.ok(r <= 1 - fee / 100 + 1e-9 && r > 1 - fee / 100 - 0.011, `${level} ${hit} ${r}`);
+      roadReturns(table).forEach((r, i, all) => {
+        const at = `${level} ${hit} ${i} ${r}`;
+        assert.ok(r > 1 - fee / 100 - 0.011 && r < 1 && (!i || r <= all[i - 1] + 0.011), at);
+        if (table.mults[i] >= 200) assert.ok(r <= 1 - fee / 100 + 1e-9, at);
+      });
     }
+  }
+  // До ×2 доходит меньше трети партий на любой сложности.
+  for (const { hits, mults } of Object.values(LEVELS)) {
+    let survive = 1;
+    for (let i = 0; i < mults.length; i++) {
+      survive *= 1 - hits[i] / 100;
+      if (mults[i] >= 200) break;
+    }
+    assert.ok(survive < 0.31);
   }
   assert.equal(roadPayout(99, 158), 156);
 });
@@ -195,8 +208,8 @@ test('выигрыш = подарок в инвентарь + остаток з�
   await f.api.step(user, { key: k(), id: game.id, step: 1 });
   const [won] = await Promise.all([1, 2].map(() => f.api.cash(user, { key: k(), id: game.id })));
   assert.equal(won.game.won.gift.id, 'ring');
-  assert.equal(won.game.won.coins, 58);
-  assert.equal(f.coins, 958);
+  assert.equal(won.game.won.coins, 41);
+  assert.equal(f.coins, 941);
   assert.equal(f.created.length, 1);
   assert.equal(f.created[0].prizeId, 'ring');
 });
@@ -210,7 +223,7 @@ test('подарок сняли, переоценили или разобрал�
     await f.api.step(user, { key: k(), id: game.id, step: 1 });
     const won = await f.api.cash(user, { key: k(), id: game.id });
     assert.equal(won.game.won.gift, null);
-    assert.equal(f.coins, 900 + 158);
+    assert.equal(f.coins, 900 + 141);
     assert.equal(f.created.length, 0);
   }
 });

@@ -97,7 +97,7 @@ try {
   const token = auth.json?.token;
   const dev = { 'x-device-id': auth.json?.deviceHash ?? '' };
   check('новый игрок требует капчу', auth.json?.me?.captchaRequired === true);
-  check('шанс = база 1% (10000 ppm) + усиление', auth.json?.me?.chance?.basePpm === 10000, JSON.stringify(auth.json?.me?.chance));
+  check('шанс = база 0.5% (5000 ppm) + усиление', auth.json?.me?.chance?.basePpm === 5000, JSON.stringify(auth.json?.me?.chance));
 
   const blocked = await call('POST', '/api/spin', { key: 'smoke-key-0001' }, token, dev);
   check('прокрут без капчи запрещён', blocked.status === 403 && blocked.json?.code === 'CAPTCHA_REQUIRED', blocked.json?.code);

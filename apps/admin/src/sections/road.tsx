@@ -59,7 +59,7 @@ export function Road() {
 function Level({ id, table, maxBet, onChange }: { id: RoadLevel; table: RoadTable; maxBet: number; onChange(t: RoadTable): void }) {
   const { title, lanes } = ROAD_LEVELS[id];
   const [hit, setHit] = useState<number | null>(table.hits[0]);
-  const [fee, setFee] = useState<number | null>(5);
+  const [fee, setFee] = useState<number | null>(40);
   const returns = roadReturns(table);
   const change = (key: keyof RoadTable, i: number, raw: string) => {
     // Пустое поле остаётся пустым (NaN), сохранить его не даст проверка.
@@ -101,7 +101,7 @@ function Level({ id, table, maxBet, onChange }: { id: RoadLevel; table: RoadTabl
         <summary>Заполнить таблицу автоматически</summary>
         <div className="grid-2">
           <NumberInput label="Собьёт на первой полосе, %" value={hit} min={0} onChange={setHit} hint="Дальше шанс понемногу растёт" />
-          <NumberInput label="Ваша доля, %" value={fee} min={0} onChange={setFee} hint="Возврат будет одинаковым на всех полосах" />
+          <NumberInput label="Ваша доля, %" value={fee} min={0} onChange={setFee} hint="До ×2 доля растёт постепенно, дальше одинакова на всех полосах" />
         </div>
         <Btn disabled={hit === null || fee === null || hit < 0 || hit > 60 || fee < 0 || fee > 90} onClick={() => onChange(roadTable(id, hit!, fee!))}>Заполнить «{title}»</Btn>
       </details>

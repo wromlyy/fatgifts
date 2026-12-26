@@ -65,12 +65,22 @@ export interface RoadTable {
 /**
  * Заготовка таблицы: hit — шанс наезда на первой полосе, дальше он понемногу растёт
  * (пройденные полосы «вынимают» безопасные клетки из 25), fee — доля сервиса, %.
- * Множители подобраны так, что возврат игроку одинаков на любой полосе.
+ * До ×2 множитель растёт медленнее риска: доля сервиса плавно доходит до fee,
+ * а начиная с ×2 возврат игроку одинаков на любой полосе.
  */
 export function roadTable(level: RoadLevel, hit: number, fee: number): RoadTable {
   const hits = Array.from({ length: ROAD_LEVELS[level].lanes }, (_, i) => Math.round((ROAD_CELLS * hit * 100) / (ROAD_CELLS - i)) / 100);
-  let value = 100 - fee;
-  return { hits, mults: hits.map((h) => Math.max(100, Math.floor((value /= 1 - h / 100) + 1e-9))) };
+  const back = 1 - fee / 100;
+  const atX2 = back / 2; // какая доля партий доходит до ×2
+  const power = Math.log(2) / -Math.log(atX2);
+  let survive = 1;
+  return {
+    hits,
+    mults: hits.map((h) => {
+      survive *= 1 - h / 100;
+      return Math.max(100, Math.floor(100 * (survive > atX2 ? survive ** -power : back / survive) + 1e-9));
+    }),
+  };
 }
 
 /** Сколько в среднем возвращается игроку, если всегда забирать на этой полосе (0.95 = 95%). */
