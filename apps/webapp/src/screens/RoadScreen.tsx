@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ClockCounterClockwise, Gift, Question } from '@phosphor-icons/react';
-import { ROAD_CELLS, ROAD_LEVELS, ROAD_LEVEL_IDS, roadMult, roadPayout, type RoadGame, type RoadGift, type RoadLevel, type RoadState } from '@fw/shared';
+import { ROAD_LEVELS, ROAD_LEVEL_IDS, roadPayout, type RoadGame, type RoadGift, type RoadLevel, type RoadState } from '@fw/shared';
 import { patchMe, queryClient, useInventory, useMe } from '../hooks';
 import { get, post, randomKey } from '../lib/api';
 import { haptic } from '../lib/tg';
@@ -37,6 +37,7 @@ export function RoadScreen() {
   const inventory = useInventory().data;
   const wide = useWide();
   const toast = useApp((s) => s.toast);
+  const setTopup = useApp((s) => s.setTopup);
   const [level, setLevel] = useState<RoadLevel>('MEDIUM');
   const [amount, setAmount] = useState('10');
   const [giftMode, setGiftMode] = useState(false);
@@ -74,15 +75,16 @@ export function RoadScreen() {
   const game = s.game && (s.game.status === 'ACTIVE' || s.game.id === played) ? s.game : null;
   const active = game?.status === 'ACTIVE';
   const shownLevel = game?.level ?? level;
-  const fee = game?.fee ?? s.fee;
+  const mults = game?.mults ?? s.mults[shownLevel];
   const items = inventory?.items.filter((i) => i.status === 'OWNED' && i.prize.coinValue >= s.minBet && i.prize.coinValue <= s.maxBet) ?? [];
   const item = giftMode ? items.find((i) => i.id === selected) : undefined;
   const stake = giftMode ? (item?.prize.coinValue ?? 0) : Number(amount);
   const shownStake = game ? game.amount : stake || s.minBet;
   const inRange = stake >= s.minBet && stake <= s.maxBet;
-  const valid = inRange && (giftMode || stake <= coins);
+  const poor = inRange && !giftMode && stake > coins;
+  const valid = inRange && !poor;
   const steps = game?.steps ?? 0;
-  const cash = game && steps ? roadPayout(game.amount, roadMult(game.level, steps, fee)) : 0;
+  const cash = game && steps ? roadPayout(game.amount, mults[steps - 1]) : 0;
   const cashGift = game && steps ? game.prizes[steps - 1] : null;
 
   async function send(path: string, body: object) {
@@ -120,7 +122,7 @@ export function RoadScreen() {
     }
   }
   const start = () => {
-    if (!busy && !active && valid && s.enabled) void send('/road/start', { level: shownLevel, amount: stake, fee: s.fee, gift: item?.id });
+    if (!busy && !active && valid && s.enabled) void send('/road/start', { level: shownLevel, amount: stake, mults: s.mults[shownLevel], gift: item?.id });
   };
   const step = () => {
     if (!busy && active) void send('/road/step', { id: game.id, step: steps + 1 });
@@ -139,7 +141,7 @@ export function RoadScreen() {
       {header}
       <div className="road-layout">
         <div className="road-line">
-          <span>{game ? `Пройдено ${steps} из ${ROAD_LEVELS[game.level].lanes}` : `${ROAD_LEVELS[shownLevel].lanes} полос · до ${multText(roadMult(shownLevel, ROAD_LEVELS[shownLevel].lanes, fee))}`}</span>
+          <span>{game ? `Пройдено ${steps} из ${ROAD_LEVELS[game.level].lanes}` : `${ROAD_LEVELS[shownLevel].lanes} полос · до ${multText(mults[mults.length - 1])}`}</span>
           <button type="button" aria-label="История" onClick={() => show('История')}>
             <ClockCounterClockwise size={21} />
           </button>
@@ -148,7 +150,7 @@ export function RoadScreen() {
           </button>
         </div>
         <div className="road-stage">
-          <RoadBoard level={shownLevel} fee={fee} amount={shownStake} gifts={s.gifts} wide={wide} game={game} onStep={active ? step : undefined} />
+          <RoadBoard level={shownLevel} mults={mults} amount={shownStake} gifts={s.gifts} wide={wide} game={game} onStep={active ? step : undefined} />
           {game && !active && (
             <div key={game.id} role="status" className={`road-note ${game.status === 'WON' ? 'won' : 'lost'}`}>
               {game.status === 'WON' ? `Ваш выигрыш: ${prizeText(game.won?.gift, game.won?.coins ?? game.payout)}` : `Сбила машина · −${prizeText(game.stake, game.stake ? 0 : game.amount)}`}
@@ -264,14 +266,14 @@ export function RoadScreen() {
                       </>
                     )}
                   </span>
-                  <small>{steps ? `${multText(roadMult(game.level, steps, fee))} · всего ${fmt(cash)} ★` : 'после первой полосы'}</small>
+                  <small>{steps ? `${multText(mults[steps - 1])} · всего ${fmt(cash)} ★` : 'после первой полосы'}</small>
                 </button>
                 <button type="button" className="btn btn-primary" disabled={busy} onClick={step}>
-                  Вперёд<small>{multText(roadMult(game.level, steps + 1, fee))}</small>
+                  Вперёд<small>{multText(mults[steps] ?? mults[steps - 1])}</small>
                 </button>
               </>
             ) : (
-              <button type="button" className="btn btn-primary" disabled={busy || !valid || !s.enabled || query.isError} onClick={start}>
+              <button type="button" className="btn btn-primary" disabled={busy || !(valid || poor) || !s.enabled || query.isError} onClick={poor ? () => setTopup(true) : start}>
                 {!s.enabled
                   ? 'Игра временно выключена'
                   : giftMode && !item
@@ -281,7 +283,7 @@ export function RoadScreen() {
                       : stake > s.maxBet
                         ? `Максимум ${fmt(s.maxBet)} ★`
                         : !valid
-                          ? 'Недостаточно звёзд'
+                          ? 'Не хватает звёзд · Пополнить'
                           : `${game ? 'Ещё раз' : 'Начать игру'} · ${prizeText(item && { ...item.prize, value: stake }, item ? 0 : stake)}`}
               </button>
             )}
@@ -290,7 +292,7 @@ export function RoadScreen() {
       </div>
 
       <GlassModal className="road-modal" title={modal} open={!!modal} onClose={() => show('')}>
-        {modal === 'Правила' && <Rules game={game} fee={fee} />}
+        {modal === 'Правила' && <Rules game={game} state={s} />}
         {modal === 'История' &&
           (s.history.length
             ? s.history.map((h) => (
@@ -307,25 +309,22 @@ export function RoadScreen() {
   );
 }
 
-function Rules({ game, fee }: { game: RoadGame | null; fee: number }) {
+function Rules({ game, state }: { game: RoadGame | null; state: RoadState }) {
   return (
     <>
       <p>Поставьте звёзды или подарок из инвентаря и переходите дорогу по одной полосе. С каждой полосой множитель растёт, забрать выигрыш можно после любой из них. Если собьёт машина, ставка сгорает.</p>
       <p>На полосе лежит подарок, который вы получите, если заберёте выигрыш там. Подарок попадёт в инвентарь, а остаток до полной суммы придёт звёздами. Если подарок к этому моменту закончится, вся сумма придёт звёздами. Ставка подарком считается по его цене в инвентаре.</p>
       <p>Чем выше сложность, тем больше множители и тем чаще машины:</p>
-      {ROAD_LEVEL_IDS.map((id) => {
-        const { title, cars, lanes } = ROAD_LEVELS[id];
-        return (
-          <div key={id} className="road-row">
-            <span>{title}</span>
-            <b>
-              {Math.round((1 - cars / ROAD_CELLS) * 100)}% · до {multText(roadMult(id, lanes, fee))}
-            </b>
-          </div>
-        );
-      })}
-      <p className="mt-3">Процент — шанс пройти первую полосу; дальше он понемногу снижается. Комиссия {fee}% уже учтена в множителях: на дистанции игра в пользу сервиса.</p>
-      <p>Полосу с машиной сервер выбирает до первого шага и сразу показывает хеш партии. После игры открывается ключ: по нему можно проверить, что результат не меняли.</p>
+      {ROAD_LEVEL_IDS.map((id) => (
+        <div key={id} className="road-row">
+          <span>{ROAD_LEVELS[id].title}</span>
+          <b>
+            {ROAD_LEVELS[id].lanes} полос · до {multText(state.mults[id][ROAD_LEVELS[id].lanes - 1])}
+          </b>
+        </div>
+      ))}
+      <p className="mt-3">Комиссия {state.fee}% уже учтена в множителях: на дистанции игра в пользу сервиса.</p>
+      <p>Полосу с машиной сервер выбирает до первого шага и сразу показывает хеш партии. После игры открывается ключ. SHA-256 от строки «полоса:ключ» (полоса 0, если машин не было) должен совпасть с хешем: значит, результат не меняли.</p>
       {game && (
         <div className="mono">
           <div>Хеш: {game.hash}</div>

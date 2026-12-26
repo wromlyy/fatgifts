@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties } from 'react';
-import { ROAD_LEVELS, roadMult, roadPayout, roadPrizes, type RoadGame, type RoadGift, type RoadLevel } from '@fw/shared';
+import { ROAD_LEVELS, roadPayout, roadPrizes, type RoadGame, type RoadGift, type RoadLevel } from '@fw/shared';
 import { RoadCar } from './RoadCar';
 import { RoadHero } from './RoadHero';
 
@@ -134,7 +134,7 @@ function Token({ payout, big, gift }: { payout: number; big: boolean; gift: Road
 
 interface Props {
   level: RoadLevel;
-  fee: number;
+  mults: number[];
   amount: number;
   /** Подарки, доступные сейчас; у начатой партии набор свой. */
   gifts: RoadGift[];
@@ -145,7 +145,7 @@ interface Props {
   onStep?(): void;
 }
 
-export function RoadBoard({ level, fee, amount, gifts, wide, game, onStep }: Props) {
+export function RoadBoard({ level, mults, amount, gifts, wide, game, onStep }: Props) {
   const WIDTH = wide ? CURB + LANE * 5 : 390;
   const { lanes } = ROAD_LEVELS[level];
   const steps = game?.steps ?? 0;
@@ -153,8 +153,8 @@ export function RoadBoard({ level, fee, amount, gifts, wide, game, onStep }: Pro
   const hero = lost ? steps + 1 : steps;
   const finish = CURB + LANE * lanes;
   const camera = hero ? Math.min(finish + CURB - WIDTH, Math.max(0, laneX(hero) - WIDTH * 0.34)) : 0;
-  const cells = useMemo(() => Array.from({ length: lanes }, (_, i) => ({ lane: i + 1, mult: roadMult(level, i + 1, fee) })), [level, lanes, fee]);
-  const prizes = useMemo(() => game?.prizes ?? roadPrizes(level, amount, fee, gifts), [game?.prizes, level, amount, fee, gifts]);
+  const cells = useMemo(() => mults.map((mult, i) => ({ lane: i + 1, mult })), [mults]);
+  const prizes = useMemo(() => game?.prizes ?? roadPrizes(amount, mults, gifts), [game?.prizes, amount, mults, gifts]);
   const next = !game || game.status === 'ACTIVE' ? steps + 1 : 0;
 
   return (

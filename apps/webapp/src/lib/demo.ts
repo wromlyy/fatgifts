@@ -3,7 +3,7 @@
  * Никаких реальных данных и платежей. В интерфейсе показывается метка «Демо».
  * Структуры совпадают с DTO из @fw/shared.
  */
-import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, ROAD_LEVELS, roadMult, roadPayout, roadPrizes, roadRisk, type ArenaState, type RoadGift, type RoadLevel, type RoadState } from '@fw/shared';
+import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, ROAD_LEVELS, roadMults, roadPayout, roadPrizes, roadRisk, type ArenaState, type RoadGift, type RoadLevel, type RoadState } from '@fw/shared';
 import type {
   ChannelGateDto,
   FeedItemDto,
@@ -180,9 +180,9 @@ const feed: FeedItemDto[] = Array.from({ length: 14 }, (_, i) => {
 
 const packages: StarPackageDto[] = [
   { id: 'p1', title: '1 прокрут', spins: 1, bonusSpins: 0, coins: 0, priceStars: 10, badge: null, isPromo: false },
-  { id: 'p2', title: '5 прокрутов', spins: 5, bonusSpins: 1, coins: 0, priceStars: 45, badge: null, isPromo: false },
-  { id: 'p3', title: '10 прокрутов', spins: 10, bonusSpins: 3, coins: 0, priceStars: 85, badge: 'Выгодно', isPromo: false },
-  { id: 'p4', title: '50 прокрутов', spins: 50, bonusSpins: 20, coins: 0, priceStars: 400, badge: 'Максимум', isPromo: false },
+  { id: 'p2', title: '5 прокрутов', spins: 5, bonusSpins: 0, coins: 0, priceStars: 50, badge: null, isPromo: false },
+  { id: 'p3', title: '10 прокрутов', spins: 10, bonusSpins: 0, coins: 0, priceStars: 100, badge: null, isPromo: false },
+  { id: 'p4', title: '50 прокрутов', spins: 50, bonusSpins: 0, coins: 0, priceStars: 500, badge: null, isPromo: false },
 ];
 
 const tasks: TaskDto[] = [
@@ -302,6 +302,7 @@ export async function demoFetch<T>(method: string, path: string, body?: unknown)
     }
     case 'POST /inventory/purchase':
     case 'POST /payments/invoice':
+    case 'POST /payments/balance':
     case 'POST /inventory/topup':
       throw new ApiError(503, 'DEMO', 'Оплата Stars доступна только внутри Telegram');
     case 'POST /inventory/buy': {
@@ -405,8 +406,10 @@ function demoArena(bet?: Record<string, string>) {
 
 const roadGift = (p: PrizeDto): RoadGift => ({ id: p.id, name: p.name, imageUrl: p.imageUrl, value: p.coinValue });
 const roadGifts = Object.values(prizes).filter((p) => p.type === 'REAL').map(roadGift).sort((a, b) => a.value - b.value);
+const demoPass: Record<RoadLevel, number> = { EASY: 92, MEDIUM: 84, HARD: 76, HARDCORE: 60 };
+const demoMults = Object.fromEntries((Object.keys(ROAD_LEVELS) as RoadLevel[]).map((id) => [id, roadMults(id, demoPass[id], 5)])) as RoadState['mults'];
 const road: Pick<RoadState, 'game' | 'history'> = { game: null, history: [] };
-const roadView = (): RoadState => structuredClone({ ...road, enabled: true, fee: 5, minBet: 10, maxBet: 500, coins: state.coins, gifts: roadGifts });
+const roadView = (): RoadState => structuredClone({ ...road, enabled: true, fee: 5, mults: demoMults, minBet: 10, maxBet: 500, coins: state.coins, gifts: roadGifts });
 function demoRoad(path: string, b: Record<string, string>) {
   const g = road.game;
   if (path === '/road/start') {
@@ -416,16 +419,16 @@ function demoRoad(path: string, b: Record<string, string>) {
     const stake = b.gift ? roadGift(state.inventory.splice(i, 1)[0].prize) : undefined;
     if (!stake) state.coins -= amount;
     const level = b.level as RoadLevel;
-    road.game = { id: b.key, level, amount, fee: 5, steps: 0, status: 'ACTIVE', payout: 0, stake, prizes: roadPrizes(level, amount, 5, roadGifts), hash: 'демо' };
+    road.game = { id: b.key, level, amount, mults: demoMults[level], steps: 0, status: 'ACTIVE', payout: 0, stake, prizes: roadPrizes(amount, demoMults[level], roadGifts), hash: 'демо' };
     return roadView();
   }
   if (!g || g.status !== 'ACTIVE') return roadView();
   if (path === '/road/step') {
-    if (Math.random() < roadRisk(g.level, g.steps + 1)) g.status = 'LOST';
+    if (Math.random() < roadRisk(demoPass[g.level], g.steps + 1)) g.status = 'LOST';
     else if (++g.steps === ROAD_LEVELS[g.level].lanes) g.status = 'WON';
   } else g.status = 'WON';
   if (g.status === 'ACTIVE') return roadView();
-  const mult = g.status === 'WON' ? roadMult(g.level, g.steps, g.fee) : 0;
+  const mult = g.status === 'WON' ? g.mults[g.steps - 1] : 0;
   g.payout = roadPayout(g.amount, mult);
   const gift = g.status === 'WON' ? g.prizes[g.steps - 1] : null;
   if (g.status === 'WON') g.won = { gift, coins: g.payout - (gift?.value ?? 0) };

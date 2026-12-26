@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { buildDropTable, DEFAULT_SETTINGS, isSafeColor, GameSettings, PPM_TOTAL, SETTINGS_SECTIONS, SettingsSection, simulate, assertOneOf, PrizeType } from '@fw/shared';
+import { ROAD_LEVELS, ROAD_LEVEL_IDS, roadMinPass, roadMults, roadPayout, buildDropTable, DEFAULT_SETTINGS, isSafeColor, GameSettings, PPM_TOTAL, SETTINGS_SECTIONS, SettingsSection, simulate, assertOneOf, PrizeType } from '@fw/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminGuard, AdminPrincipal, Critical, CurrentAdmin, RequirePerm } from './admin-auth';
 import { AuditService } from '../common/audit.service';
@@ -460,6 +460,14 @@ export class AdminGameController {
       const road = { ...(await this.settings.get('road')), ...clean };
       if (road.feePercent > 50) throw Errors.validation('Комиссия «Дороги» не выше 50%');
       if (!Number.isInteger(road.minBet) || !Number.isInteger(road.maxBet) || road.minBet < 1 || road.maxBet < road.minBet || road.maxBet > 1_000_000) throw Errors.validation('Ставки «Дороги»: целые числа, минимум от 1, максимум не меньше минимума и не больше 1 000 000');
+      for (const id of ROAD_LEVEL_IDS) {
+        const { title, pass } = ROAD_LEVELS[id];
+        const min = roadMinPass(id);
+        const max = 100 - road.feePercent;
+        if (road[pass] < min || road[pass] > max) throw Errors.validation(`${title}: шанс пройти полосу от ${min}% до ${max}% (100% минус комиссия, иначе множитель будет меньше ×1)`);
+        const top = roadPayout(road.maxBet, roadMults(id, road[pass], road.feePercent).at(-1)!);
+        if (top > 10_000_000) throw Errors.validation(`${title}: с такими шансом и ставкой выигрыш дойдёт до ${top.toLocaleString('ru-RU')} звёзд. Поднимите шанс или уменьшите максимальную ставку`);
+      }
     }
     if (s === 'chance' && typeof clean.capPpm === 'number' && clean.capPpm > 500_000) throw Errors.validation('Потолок шанса не выше 50%');
     if (s === 'withdrawal' && typeof clean.contactUsername === 'string' && clean.contactUsername && !/^@?[A-Za-z0-9_]{4,32}$/.test(clean.contactUsername)) throw Errors.validation('Контакт для вывода: @username');

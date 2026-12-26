@@ -66,8 +66,12 @@ const SECTOR_ORDER = ['bear', 'empty', 'caps', 'rose', 'empty', 'rocket', 'caps'
  */
 /** Старые тексты по умолчанию: если админ их не менял — заменяются новыми. */
 const LEGACY_TEXTS: Record<string, string[]> = {
+  'welcome.text': [
+    '<tg-emoji emoji-id="5400365459923049246">🎁</tg-emoji> Это <b>{appName}</b> — бесплатные подарки Telegram каждый день. Честно и прозрачно\n\nЗови друзей: +{inviteSpins} {inviteWord} за каждого, другу — прокрут в подарок. Обычная крутка — бесплатно раз в 24 часа, премиум-крутки за Stars — шанс ×{premiumX}\n\n<blockquote>• Приглашено друзей: {friends}\n• Общий шанс на выигрыш: {chance}\n• Серия дней: {streak}</blockquote>',
+  ],
   'bot.welcome': ['Добро пожаловать в «Колесо Фортуны».\nКрутите колесо, собирайте подарки и копите звёзды. Чтобы продолжить, пройдите короткую проверку.'],
-  'app.rules': ['Каждый прокрут разыгрывается на сервере. Шанс выигрыша подарка складывается из базы, серии и активных друзей и не превышает потолка. Ультра-редкий приз выпадает крайне редко, бонусы на него не действуют. Покупки — только Telegram Stars.'],
+  'app.rules': ['Каждый прокрут разыгрывается на сервере. Шанс выигрыша подарка складывается из базы, серии и активных друзей и не превышает потолка. Ультра-редкий приз выпадает крайне редко, бонусы на него не действуют. Покупки — только Telegram Stars.',
+    'Каждый прокрут разыгрывается на сервере. Обычная крутка — бесплатно раз в 24 часа, премиум-крутки покупаются за Telegram Stars и дают шанс на подарки в несколько раз выше. Шанс растёт за серию дней и активных друзей. Покупки — только Telegram Stars.'],
 };
 
 /** Премиум-колесо (режим «два колеса»): дорогие подарки. Веса — пропорции подарков на этом колесе. */
@@ -265,9 +269,9 @@ export async function runSeed(prisma: PrismaClient) {
     await prisma.starPackage.createMany({
       data: [
         { title: '1 прокрут', spins: 1, bonusSpins: 0, priceStars: 10, sortOrder: 1 },
-        { title: '5 прокрутов', spins: 5, bonusSpins: 1, priceStars: 45, sortOrder: 2 },
-        { title: '10 прокрутов', spins: 10, bonusSpins: 3, priceStars: 85, sortOrder: 3, badge: 'Выгодно' },
-        { title: '50 прокрутов', spins: 50, bonusSpins: 20, priceStars: 400, sortOrder: 4, badge: 'Максимум' },
+        { title: '5 прокрутов', spins: 5, bonusSpins: 0, priceStars: 50, sortOrder: 2 },
+        { title: '10 прокрутов', spins: 10, bonusSpins: 0, priceStars: 100, sortOrder: 3 },
+        { title: '50 прокрутов', spins: 50, bonusSpins: 0, priceStars: 500, sortOrder: 4 },
       ],
     });
   }

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Play } from '@phosphor-icons/react';
-import { ROAD_LEVELS, roadMult, type ArenaState, type RoadLevel, type RoadState } from '@fw/shared';
+import type { ArenaState, RoadState } from '@fw/shared';
 import { useMe } from '../hooks';
 import { get } from '../lib/api';
 import { haptic, tg } from '../lib/tg';
@@ -50,7 +50,7 @@ function Lobby() {
   const arena = useQuery({ queryKey: ['games', 'arena'], queryFn: () => get<ArenaState>('/arena'), refetchInterval: 6000 }).data;
   const road = useQuery({ queryKey: ['games', 'road'], queryFn: () => get<RoadState>('/road'), staleTime: 0 }).data;
   const bank = arena?.players.reduce((n, p) => n + p.stake, 0) ?? 0;
-  const top = Math.max(...(Object.keys(ROAD_LEVELS) as RoadLevel[]).map((id) => roadMult(id, ROAD_LEVELS[id].lanes, road?.fee ?? 5)));
+  const top = road && Math.max(...Object.values(road.mults).flat());
   const open = (game: Game) => {
     haptic.light();
     openGame(game);
@@ -64,7 +64,7 @@ function Lobby() {
           <RoadArt />
           <span className="info">
             <h2>Дорога</h2>
-            <p>{road?.game?.status === 'ACTIVE' ? 'Партия ждёт вас' : `Заберите до ${multText(top)}`}</p>
+            <p>{road?.game?.status === 'ACTIVE' ? 'Партия ждёт вас' : top ? `Заберите до ${multText(top)}` : 'Добегите до приза'}</p>
             <span className="go">
               <Play size={16} weight="fill" aria-hidden />
               {road?.game?.status === 'ACTIVE' ? 'Продолжить' : 'Играть'}

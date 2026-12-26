@@ -150,7 +150,7 @@ export class BotService implements OnApplicationBootstrap, OnApplicationShutdown
       const sp = ctx.message.successful_payment;
       const payment = await this.payments.onSuccessfulPayment(ctx.from.id, sp);
       if (payment) {
-        const what = sp.invoice_payload.startsWith('t_') ? 'подарок добавлен в копилку' : 'прокруты начислены';
+        const what = sp.invoice_payload.startsWith('t_') ? 'подарок добавлен в копилку' : sp.invoice_payload.startsWith('c_') ? 'звёзды на балансе' : 'прокруты начислены';
         await ctx.reply(fill(await this.settings.text('bot.paymentOk'), { what }), { reply_markup: this.telegram.openAppKeyboard(await this.settings.text('bot.openApp')) });
       }
     });

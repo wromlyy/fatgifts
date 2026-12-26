@@ -9,6 +9,7 @@ import { GiveawaysScreen } from './screens/GiveawaysScreen';
 import { TasksScreen } from './screens/TasksSheet';
 import { FriendsScreen } from './screens/FriendsScreen';
 import { InventoryScreen } from './screens/InventoryScreen';
+import { TopupSheet } from './screens/TopupSheet';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { CaptchaModal, ChannelGateSheet } from './screens/Guards';
 import { login, ApiError } from './lib/api';
@@ -108,6 +109,7 @@ export function App() {
       </main>
       <footer className="sr-only">Колесо подарков · оплата только Telegram Stars</footer>
       {showTabs && <Tabs />}
+      <TopupSheet />
       <CaptchaModal />
       <ChannelGateSheet />
     </>

@@ -356,7 +356,7 @@ model Payment {
   id               String       @id @default(cuid())
   userId           String
   user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  // purpose: SPIN_PACKAGE | TOPUP_EXCHANGE | PROMO_BUNDLE | GIVEAWAY_ENTRY | GIFT_PURCHASE
+  // purpose: SPIN_PACKAGE | TOPUP_EXCHANGE | PROMO_BUNDLE | GIVEAWAY_ENTRY | GIFT_PURCHASE | BALANCE_TOPUP
   purpose          String
   payload          String       @unique // invoice payload (id платежа)
   amountStars      Int

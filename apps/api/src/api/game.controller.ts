@@ -186,6 +186,13 @@ export class GameController {
     return this.payments.createPackageInvoice(user, packageId);
   }
 
+  @Post('payments/balance')
+  @RateLimit({ limit: 10, windowSec: 60 })
+  balance(@CurrentUser() user: User, @Body() body: unknown) {
+    const { stars } = z.object({ stars: z.number().int().min(1).max(10_000) }).parse(body);
+    return this.payments.createBalanceInvoice(user, stars);
+  }
+
   @Get('payments/:id')
   async paymentStatus(@CurrentUser() user: User, @Param('id') id: string) {
     const p = await this.prisma.payment.findFirst({ where: { id, userId: user.id } });

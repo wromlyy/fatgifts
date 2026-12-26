@@ -24,6 +24,10 @@ interface AppState {
   game: Game | null;
   openGame(g: Game | null): void;
 
+  /** Шторка пополнения баланса. */
+  topup: boolean;
+  setTopup(open: boolean): void;
+
   captcha: { reason: string; resolve(ok: boolean): void } | null;
   requestCaptcha(reason: string): Promise<boolean>;
   closeCaptcha(ok: boolean): void;
@@ -65,6 +69,9 @@ export const useApp = create<AppState>((set, get) => ({
 
   game: null,
   openGame: (game) => set({ game }),
+
+  topup: false,
+  setTopup: (topup) => set({ topup }),
 
   captcha: null,
   requestCaptcha: (reason) =>

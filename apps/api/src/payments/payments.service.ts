@@ -71,6 +71,17 @@ export class PaymentsService {
     return { paymentId: payment.id, link: await this.invoiceLink(payment, pkg.title, desc) };
   }
 
+  /** Пополнение баланса внутренних звёзд на любую сумму. */
+  async createBalanceInvoice(user: User, stars: number) {
+    if (!(await this.settings.get('features')).topup) throw Errors.notAllowed('Функция отключена');
+    // Начисление фиксируется в счёте: смена курса не меняет уже выставленный.
+    const coins = stars * (await this.settingsEconomy()).coinsPerStar;
+    const payment = await this.prisma.payment.create({
+      data: { userId: user.id, purpose: 'BALANCE_TOPUP', payload: `c_${randomToken(12)}`, amountStars: stars, metaJson: JSON.stringify({ coins }) },
+    });
+    return { paymentId: payment.id, link: await this.invoiceLink(payment, 'Пополнение баланса', `${coins} звёзд на баланс в приложении`) };
+  }
+
   /** Взнос за участие в розыгрыше (Telegram Stars). Участие засчитывается после оплаты. */
   async createGiveawayInvoice(user: User, giveaway: { id: string; title: string }, amount: number) {
     const pending = await this.prisma.payment.findFirst({
@@ -176,6 +187,10 @@ export class PaymentsService {
           await tx.user.update({ where: { id: payment.userId }, data: { coins: { increment: coins } } });
           granted.coins = coins;
         }
+      } else if (payment.purpose === 'BALANCE_TOPUP') {
+        const { coins } = parseJson<{ coins: number }>(payment.metaJson, { coins: sp.total_amount });
+        await tx.user.update({ where: { id: payment.userId }, data: { coins: { increment: coins }, starsSpent: { increment: sp.total_amount } } });
+        granted.coins = coins;
       } else if (payment.purpose === 'GIVEAWAY_ENTRY') {
         // Взнос за участие в розыгрыше: билет создаётся только после оплаты.
         const meta = parseJson<{ giveawayId: string }>(payment.metaJson, { giveawayId: '' });

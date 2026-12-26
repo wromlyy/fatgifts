@@ -42,7 +42,7 @@ export interface GameSettings {
     maxRiskScore: number; // реферал с риском выше не засчитывается
   };
   arena: { feePercent: number };
-  road: { enabled: boolean; feePercent: number; minBet: number; maxBet: number; giftPrizes: boolean };
+  road: { enabled: boolean; feePercent: number; minBet: number; maxBet: number; giftPrizes: boolean; passEasy: number; passMedium: number; passHard: number; passHardcore: number };
   economy: {
     coinsPerStar: number; // курс для «докинуть звёздами»: 1 Star = N монет
     spinsPerGiftExchange: number; // сколько прокрутов даёт обмен подарка (за каждые N монет)
@@ -216,7 +216,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   freeSpin: { intervalMinutes: 1440 },
   referral: { friendSpins: 1, referrerSpins: 1, minSpins: 3, minHours: 24, maxRiskScore: 60 },
   arena: { feePercent: 5 },
-  road: { enabled: true, feePercent: 5, minBet: 10, maxBet: 500, giftPrizes: true },
+  road: { enabled: true, feePercent: 5, minBet: 10, maxBet: 500, giftPrizes: true, passEasy: 92, passMedium: 84, passHard: 76, passHardcore: 60 },
   economy: { coinsPerStar: 1, spinsPerGiftExchange: 1, coinsPerExchangeSpin: 10, dailyBonusCoins: 2 },
   captcha: {
     kind: 'IMAGE_TEXT',
@@ -332,7 +332,7 @@ export const DEFAULT_CONTENT: Record<string, string> = {
   'bot.maintenance': 'Идут технические работы.',
   'bot.supportReply': 'Ответ поддержки:\n{reply}',
   'welcome.text':
-    '<tg-emoji emoji-id="5400365459923049246">🎁</tg-emoji> Это <b>{appName}</b> — бесплатные подарки Telegram каждый день. Честно и прозрачно\n\nЗови друзей: +{inviteSpins} {inviteWord} за каждого, другу — прокрут в подарок. Обычная крутка — бесплатно раз в 24 часа, премиум-крутки за Stars — шанс ×{premiumX}\n\n<blockquote>• Приглашено друзей: {friends}\n• Общий шанс на выигрыш: {chance}\n• Серия дней: {streak}</blockquote>',
+    '<tg-emoji emoji-id="5400365459923049246">🎁</tg-emoji> Это <b>{appName}</b> — бесплатные подарки Telegram каждый день. Честно и прозрачно\n\nЗови друзей: +{inviteSpins} {inviteWord} за каждого, другу — прокрут в подарок. Обычная крутка — бесплатно раз в 24 часа, премиум-крутки — за Stars\n\n<blockquote>• Приглашено друзей: {friends}\n• Серия дней: {streak}</blockquote>',
   'win.text': 'Подарок уже в инвентаре.',
   'win.claim': 'Чтобы получить подарок, напишите любое сообщение {username} — после этого он придёт автоматически.',
   'withdraw.claim': 'Для вывода напишите любое сообщение {username}, иначе Telegram не даст отправить подарок.',
@@ -344,7 +344,7 @@ export const DEFAULT_CONTENT: Record<string, string> = {
   'gw.results.title': '🏆 Итоги розыгрыша',
   'gw.results.button': 'Проверить результаты',
   'app.rules':
-    'Каждый прокрут разыгрывается на сервере. Обычная крутка — бесплатно раз в 24 часа, премиум-крутки покупаются за Telegram Stars и дают шанс на подарки в несколько раз выше. Шанс растёт за серию дней и активных друзей. Покупки — только Telegram Stars.',
+    'Каждый прокрут разыгрывается на сервере. Обычная крутка — бесплатно раз в 24 часа, премиум-крутки покупаются за Telegram Stars. Покупки — только Telegram Stars.',
   'app.faq':
     'Как вывести подарок? Откройте Копилку и нажмите «Вывести». Отправка автоматическая.\nПочему подарок не пришёл? Проверьте настройки приватности: кто может присылать подарки.',
 };
