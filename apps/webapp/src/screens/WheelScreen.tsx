@@ -12,6 +12,7 @@ import { serverNow, setMe, useFeed, useMe, useNow, useWheel } from '../hooks';
 import { demoMode, post, randomKey, ApiError } from '../lib/api';
 import { haptic, openTgLink } from '../lib/tg';
 import { applyTone } from '../lib/season';
+import { SeasonHat } from '../ui/Season';
 import { ShareButton } from '../ui/ShareButton';
 import { countdown, plural } from '../lib/format';
 import { errorText, guarded, useApp } from '../store';
@@ -28,6 +29,7 @@ export function WheelScreen() {
   const [spinning, setSpinning] = useState(false);
   const [result, setResult] = useState<SpinResultDto | null>(null);
   const setTopup = useApp((s) => s.setTopup);
+  const season = useApp((s) => s.season);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [, setFreeTick] = useState(0);
   // Режим «два колеса»: какое колесо открыто (у каждого свои призы и своя кнопка).
@@ -100,8 +102,9 @@ export function WheelScreen() {
     <>
       <h1 className="sr-only">Колесо подарков</h1>
       <div className="mb-3 flex items-center gap-2.5">
-        <button type="button" onClick={() => setTab('profile')} aria-label="Профиль" className="shrink-0 rounded-full" style={{ boxShadow: '0 0 0 3px #fff' }}>
+        <button type="button" onClick={() => setTab('profile')} aria-label="Профиль" className="relative shrink-0 rounded-full" style={{ boxShadow: '0 0 0 3px #fff' }}>
           <Avatar name={name} photo={me.photoUrl} id={me.telegramId} size={46} />
+          <SeasonHat id={season} className="avatar-hat" />
         </button>
         <div className="bal-pill min-w-0 flex-1">
           <StarIcon size={25} />

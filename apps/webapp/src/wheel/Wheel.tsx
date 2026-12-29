@@ -4,7 +4,8 @@ import type { SectorDto } from '@fw/shared';
 import { haptic } from '../lib/tg';
 import { reducedMotion } from '../lib/perf';
 import { backdropOf } from '../ui/common';
-import { RimIcons } from '../ui/Season';
+import { SEASON_ICONS, seasonOf } from '@fw/shared';
+import { SeasonHat, WheelDecor } from '../ui/Season';
 import { useApp } from '../store';
 import { jitterFromId, sectorAt, spinAngle, targetRotation, TURNS, windupAngle, WINDUP_MS } from './timeline';
 
@@ -42,6 +43,7 @@ const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void
   const rotor = useRef<HTMLDivElement>(null);
   const pointer = useRef<HTMLDivElement>(null);
   const season = useApp((s) => s.season);
+  const icons = seasonOf(season)?.icons;
   const highlights = useRef<(SVGPathElement | null)[]>([]);
   const rotation = useRef(0);
   const busy = useRef(false);
@@ -171,7 +173,6 @@ const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void
   return (
     <div ref={root} className={`wheel ${premium ? 'wheel-premium' : ''} relative mx-auto aspect-square w-full max-w-[372px]`}>
       <div className="wheel-rim" aria-hidden />
-      <RimIcons id={season} />
       <div ref={rotor} role="img" aria-label={label} className="absolute inset-[20px]" style={{ transform: 'rotate(0deg)', willChange: 'transform', backfaceVisibility: 'hidden' }}>
         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="absolute inset-0 h-full w-full" aria-hidden>
           <defs>
@@ -193,6 +194,9 @@ const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void
               <g key={s.id}>
                 <path d={path} fill={`url(#sec-${s.id})`} />
                 <path ref={(el) => (highlights.current[i] = el)} d={path} fill="#fff" fillOpacity={0.28} style={{ opacity: 0, transition: 'opacity 140ms linear' }} />
+                {s.prize.type === 'EMPTY' && icons && (
+                  <path d={SEASON_ICONS[icons[i % icons.length]]} fill="#fff" fillOpacity={0.3} transform={`rotate(${mid} ${C} ${C}) translate(${C} ${C - R * 0.47}) scale(.11) translate(-128 -128)`} />
+                )}
                 {s.prize.type === 'EMPTY' && (
                   <text x={x} y={y + 6} textAnchor="middle" transform={`rotate(${mid} ${x} ${y})`} fontSize={sectors.length <= 14 ? 18 : 15} fontWeight={800} style={{ fill: 'var(--soft)', fontFamily: 'var(--fat)' }}>
                     Мимо
@@ -227,6 +231,8 @@ const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void
         </div>
       </div>
 
+      <WheelDecor id={season} />
+
       <button type="button" className="wheel-hub" onClick={onHub} disabled={hubDisabled} aria-label={hubLabel}>
         <PaperPlaneTilt size={32} weight="fill" aria-hidden />
         <span>{hubLabel}</span>
@@ -237,6 +243,7 @@ const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void
           <path d="M27 57C22 46 6 38 6 23a21 19 0 0 1 42 0C48 38 32 46 27 57Z" fill="#FFD021" stroke="#fff" strokeWidth={5} strokeLinejoin="round" />
           <circle cx={27} cy={23} r={7.5} fill="#fff" />
         </svg>
+        <SeasonHat id={season} className="pointer-hat" />
       </div>
     </div>
   );

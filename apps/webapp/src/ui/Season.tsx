@@ -1,5 +1,6 @@
 import { memo, type CSSProperties } from 'react';
-import { SEASON_ICONS, seasonOf } from '@fw/shared';
+import { SEASON_ICONS, seasonOf, type SeasonId } from '@fw/shared';
+import { SEASON_ART } from './seasonArt';
 
 const COUNT = 16;
 
@@ -31,18 +32,28 @@ export const SeasonParticles = memo(function SeasonParticles({ id }: { id: strin
   );
 });
 
-/** Иконки темы на ободе колеса. */
-export function RimIcons({ id }: { id: string }) {
-  const season = seasonOf(id);
-  if (!season) return null;
-  const n = 20;
-  return (
-    <svg viewBox="0 0 372 372" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
-      {Array.from({ length: n }, (_, i) => {
-        const deg = ((i + 0.5) / n) * 360;
-        const a = (deg * Math.PI) / 180;
-        return <path key={i} d={SEASON_ICONS[season.icons[i % season.icons.length]]} fill={season.tones[i % 3].b} transform={`translate(${(186 + Math.sin(a) * 175.5).toFixed(1)} ${(186 - Math.cos(a) * 175.5).toFixed(1)}) rotate(${deg.toFixed(0)}) scale(.055) translate(-128 -128)`} />;
-      })}
-    </svg>
-  );
+const art = (id: string) => (seasonOf(id) ? SEASON_ART[id as SeasonId] : null);
+const draw = (html: string) => ({ __html: html });
+
+/** Гирлянда под шапкой Telegram; второй слой мигает. */
+export function SeasonGarland({ id }: { id: string }) {
+  return art(id) ? <div className="season-garland" aria-hidden /> : null;
+}
+
+/** Декор колеса: снег на ободе, венок, свечи… Поверх обода, под кнопкой и указателем. */
+export const WheelDecor = memo(function WheelDecor({ id }: { id: string }) {
+  const a = art(id);
+  return a && <svg viewBox="0 0 372 372" className="wheel-decor" aria-hidden dangerouslySetInnerHTML={draw(a.wheel)} />;
+});
+
+/** Сугробы, пляж или поляна за таб-баром. */
+export const SeasonScene = memo(function SeasonScene({ id }: { id: string }) {
+  const a = art(id);
+  return a && <svg viewBox="0 0 400 190" preserveAspectRatio="xMidYMax slice" className="season-scene" aria-hidden dangerouslySetInnerHTML={draw(a.scene)} />;
+});
+
+/** Колпак, очки или цветы: на аватарке и на указателе колеса. */
+export function SeasonHat({ id, className }: { id: string; className: string }) {
+  const a = art(id);
+  return a && <svg viewBox="0 0 60 50" className={className} aria-hidden dangerouslySetInnerHTML={draw(a.hat)} />;
 }

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { ringPattern, seasonOf, type Season, type Tone } from '@fw/shared';
 import type { Tab } from '../store';
+import { SEASON_ART, svgUrl, tileSvg } from '../ui/seasonArt';
 import { safeStorage } from './storage';
 import { setChrome } from './tg';
 
@@ -45,8 +46,17 @@ export function applyTone(patch: { tab?: Tab; premium?: boolean; season?: string
     else root.style.removeProperty(`--${k}`);
   }
   if (state.season !== before || (state.season && !root.style.getPropertyValue('--wall'))) {
-    if (state.season) root.style.setProperty('--wall', `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" width="1200" height="1200">${ringPattern(state.season)}</svg>`)}")`);
-    else root.style.removeProperty('--wall');
+    const art = state.season && SEASON_ART[state.season.id];
+    const images: Record<string, string | null> = {
+      '--wall': state.season && svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" width="1200" height="1200">${ringPattern(state.season)}</svg>`),
+      '--cap': art && svgUrl(art.cap),
+      '--garland': art && svgUrl(tileSvg(art.garland, 400, 64)),
+      '--garland-glow': art && svgUrl(tileSvg(art.glow, 400, 64)),
+    };
+    for (const [k, v] of Object.entries(images)) {
+      if (v) root.style.setProperty(k, v);
+      else root.style.removeProperty(k);
+    }
   }
   setChrome(state.premium ? '#c2123f' : tone ? tone.b : CHROME[state.tab]);
 }

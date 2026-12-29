@@ -1,6 +1,7 @@
 import { GameController, Gift, ListChecks, Package, Trophy, UsersThree, type Icon } from '@phosphor-icons/react';
 import { useApp, type Tab } from '../store';
 import { haptic } from '../lib/tg';
+import { SeasonScene } from './Season';
 
 const TABS: { id: Tab; label: string; icon: Icon }[] = [
   { id: 'wheel', label: 'Колесо', icon: Gift },
@@ -13,9 +14,10 @@ const TABS: { id: Tab; label: string; icon: Icon }[] = [
 
 /** Плавающий таб-бар: подпись видна у активной вкладки, у остальных — иконка (название читает скринридер). Профиль — по аватару в шапке. */
 export function GlassTabBar({ badges }: { badges?: Partial<Record<Tab, number>> }) {
-  const { tab, setTab } = useApp();
+  const { tab, setTab, season } = useApp();
   return (
     <nav aria-label="Разделы" className="tabbar" style={{ bottom: 'calc(var(--safe-bottom) + 12px)' }}>
+      <SeasonScene id={season} />
       <div className="tabs">
         {TABS.map(({ id, label, icon: IconC }) => {
           const active = tab === id;

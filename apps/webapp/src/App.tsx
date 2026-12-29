@@ -15,7 +15,7 @@ import { CaptchaModal, ChannelGateSheet } from './screens/Guards';
 import { login, ApiError } from './lib/api';
 import { askWriteAccess } from './lib/tg';
 import { applyTone } from './lib/season';
-import { SeasonParticles } from './ui/Season';
+import { SeasonGarland, SeasonParticles } from './ui/Season';
 import { queryClient, setMe, useGiveaways, useMe, useTasks } from './hooks';
 import { errorText, useApp } from './store';
 
@@ -95,8 +95,9 @@ export function App() {
     <>
       <div className="wall" aria-hidden />
       <SeasonParticles id={season} />
+      <SeasonGarland id={season} />
       <Toasts />
-      <main className={`relative z-10 mx-auto w-full max-w-[540px] px-4${tab === 'games' ? ' main-wide' : ''}`} style={{ paddingTop: 'calc(var(--safe-top) + 12px)', paddingBottom: showTabs ? 'calc(var(--safe-bottom) + 108px)' : 'calc(var(--safe-bottom) + 24px)' }}>
+      <main className={`relative z-10 mx-auto w-full max-w-[540px] px-4${tab === 'games' ? ' main-wide' : ''}`} style={{ paddingTop: 'calc(var(--safe-top) + 12px + var(--season-top))', paddingBottom: showTabs ? 'calc(var(--safe-bottom) + 108px + var(--season-bottom))' : 'calc(var(--safe-bottom) + 24px)' }}>
         {boot.state === 'error' ? (
           <GlassCard className="mt-16 px-5 py-6 text-center">
             <WarningCircle size={40} weight="fill" className="mx-auto text-[var(--link)]" aria-hidden />

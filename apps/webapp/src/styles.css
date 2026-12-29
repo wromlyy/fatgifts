@@ -89,8 +89,51 @@ a { color: var(--link); }
 :root.lite .season svg:nth-child(n + 8) { display: none; }
 /* Пустые сектора — в цвет темы */
 :root[data-season]:not([data-premium]) .wheel { --miss1: var(--b); --miss2: var(--card2); }
-/* Снег на таб-баре */
-:root[data-season='newyear'] .tabs::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='18'%3E%3Cpath fill='%23fff' d='M0 0H72V5C67 5 66 11 61 11S55 6 49 6 45 15 39 15 33 6 27 6 23 10 18 10 13 5 9 5 4 9 0 5Z'/%3E%3C/svg%3E") 0 0 repeat-x; }
+/* --season-top/bottom — место под гирлянду и сцену */
+:root { --season-top: 0px; --season-bottom: 0px; }
+:root[data-season] { --season-top: 30px; --season-bottom: 40px; }
+.season-garland { position: absolute; left: 0; right: 0; top: var(--safe-top); height: 64px; z-index: 2; pointer-events: none; }
+.season-garland::before, .season-garland::after { content: ''; position: absolute; inset: 0; background: var(--garland) center top / 400px 64px repeat-x; }
+.season-garland::after { background-image: var(--garland-glow); animation: season-glow 1.6s ease-in-out infinite alternate; }
+@keyframes season-glow { from { opacity: 0.15; } }
+.season-scene { position: fixed; left: 0; bottom: -20px; width: 100%; height: calc(var(--safe-bottom) + 150px); pointer-events: none; filter: drop-shadow(0 -6px 10px rgba(0, 0, 0, 0.14)); }
+:root[data-season] .tabbar::before { display: none; }
+.avatar-hat { position: absolute; width: 40px; left: 3px; top: -23px; overflow: visible; pointer-events: none; }
+.pointer-hat { position: absolute; width: 38px; left: 6px; top: -21px; overflow: visible; }
+:root[data-season='summer'] .avatar-hat { top: -10px; } :root[data-season='summer'] .pointer-hat { top: -8px; }
+.wheel-decor { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; overflow: visible; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.2)); }
+.wheel-hub { z-index: 3; }
+
+/* «Шапка»: снег, глазурь, листья на верхней кромке кнопок и карточек */
+:root[data-season] :is(.btn-primary:not(.btn-round), .btn-tint, .btn-gray, .tabs, .bal-pill, .seg-ctl) { position: relative; }
+:root[data-season] :is(.btn-primary:not(.btn-round), .btn-tint, .btn-gray, .tabs, .bal-pill)::before,
+:root[data-season] :is(.section, .gcard, .framed, .paper.rounded-\[32px\])::after { content: ''; position: absolute; pointer-events: none; z-index: 1; border-style: solid; border-color: transparent; border-image: var(--cap) 30 30 0 30 / 1 / 0 round; background: linear-gradient(var(--cap-fill, transparent) 0 0) 50% 22% / calc(100% - 28px) 26% no-repeat border-box; }
+/* --cap-fill закрывает волосяной шов между плитками border-image */
+:root[data-season='newyear'], :root[data-season='summer'], :root[data-season='birthday'] { --cap-fill: #fff; }
+:root[data-season='valentine'] { --cap-fill: #ffe3ec; }
+:root[data-season='halloween'] { --cap-fill: #8be04e; }
+:root[data-season='space'] { --cap-fill: #d9dcf2; }
+:root[data-season] :is(.btn-primary:not(.btn-round), .btn-tint, .btn-gray)::before { left: 5px; right: 5px; top: -7px; height: 24px; border-width: 24px 24px 0; }
+:root[data-season] .btn-sm::before { left: 3px !important; right: 3px !important; top: -5px !important; height: 17px !important; border-width: 17px 17px 0 !important; }
+:root[data-season] .tabs::before { left: 20px; right: 20px; top: -9px; height: 28px; border-width: 28px 28px 0; }
+:root[data-season] .bal-pill::before { left: 12px; right: 12px; top: -6px; height: 20px; border-width: 20px 20px 0; }
+:root[data-season] :is(.section, .gcard, .framed, .paper.rounded-\[32px\])::after { left: 6px; right: 6px; top: -8px; height: 19px; border-width: 19px 19px 0; }
+:root:is([data-season='march8'], [data-season='autumn']) :is(.section, .gcard, .paper.rounded-\[32px\])::after { top: -3px; height: 16px; border-width: 16px 16px 0; }
+:root[data-season] .framed { position: relative; }
+:root[data-season] .framed::after { top: -3px; height: 30px; border-width: 30px 30px 0; }
+:root[data-season] dialog .section::after { display: none; }
+
+/* Обод колеса под тему */
+:root[data-season] .wheel-rim { box-shadow: 0 16px 24px rgba(0, 0, 0, 0.32); }
+:root[data-season] .wheel-rim::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.34) calc(100% - 22px), transparent calc(100% - 15px), rgba(255, 255, 255, 0.6) calc(100% - 9px), transparent calc(100% - 5px), rgba(0, 0, 0, 0.3)); }
+:root[data-season='newyear'] .wheel-rim { background: repeating-conic-gradient(#e0252f 0 7.5deg, #fff 7.5deg 15deg); }
+:root[data-season='valentine'] .wheel-rim { background: #ffb3c9; }
+:root[data-season='march8'] .wheel-rim { background: #2f8a3a; }
+:root[data-season='summer'] .wheel-rim { background: conic-gradient(from 22.5deg, #fff 0 45deg, #ff5533 0 90deg, #fff 0 135deg, #ff5533 0 180deg, #fff 0 225deg, #ff5533 0 270deg, #fff 0 315deg, #ff5533 0); }
+:root[data-season='autumn'] .wheel-rim { background: #8a4f1c; }
+:root[data-season='halloween'] .wheel-rim { background: #2a1250; }
+:root[data-season='birthday'] .wheel-rim { background: repeating-conic-gradient(#ff9ed0 0 12deg, #ffd6ec 12deg 24deg); }
+:root[data-season='space'] .wheel-rim { background: conic-gradient(#3b4080, #9aa2e0, #3b4080, #9aa2e0, #3b4080, #9aa2e0, #3b4080); }
 
 /* ---------------------------------------------------------------- Поверхности */
 .section { background: var(--section); border-radius: 26px; overflow: hidden; position: relative; }
@@ -234,6 +277,7 @@ textarea.field { padding: 12px 16px; }
 @media (prefers-reduced-motion: reduce) {
   .strip-track, .skeleton, .float { animation: none !important; }
   .season { display: none; }
+  .season-garland::after { animation: none; }
 }
 
 /* Спойлер как в Telegram: «шум» до нажатия */
