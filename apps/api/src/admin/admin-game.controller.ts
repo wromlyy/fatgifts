@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { ROAD_LEVEL_IDS, roadTableError, buildDropTable, DEFAULT_SETTINGS, isSafeColor, GameSettings, PPM_TOTAL, SETTINGS_SECTIONS, SettingsSection, simulate, assertOneOf, PrizeType } from '@fw/shared';
+import { ROAD_LEVEL_IDS, roadTableError, buildDropTable, DEFAULT_SETTINGS, isSafeColor, seasonOf, GameSettings, PPM_TOTAL, SETTINGS_SECTIONS, SettingsSection, simulate, assertOneOf, PrizeType } from '@fw/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminGuard, AdminPrincipal, Critical, CurrentAdmin, RequirePerm } from './admin-auth';
 import { AuditService } from '../common/audit.service';
@@ -533,6 +533,7 @@ export class AdminGameController {
       if (typeof clean.count === 'number' && clean.count > 40) throw Errors.validation('decor.count: не больше 40');
       this.decor.forget();
     }
+    if (s === 'season' && clean.active !== 'none' && !seasonOf(clean.active as string)) throw Errors.validation('Такой темы нет');
     if (s === 'theme') {
       for (const [k, v] of Object.entries(clean)) {
         if (k === 'orbs') continue;

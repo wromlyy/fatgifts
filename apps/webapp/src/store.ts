@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { parseGiveawayStartParam, type ChannelGateDto } from '@fw/shared';
 import { ApiError } from './lib/api';
+import { applyTone, currentSeason } from './lib/season';
 import { tg } from './lib/tg';
 
 export type Tab = 'games' | 'wheel' | 'giveaways' | 'tasks' | 'friends' | 'inventory' | 'profile';
@@ -25,6 +26,10 @@ interface AppState {
 
   game: Game | null;
   openGame(g: Game | null): void;
+
+  /** Праздничная тема (id или none). */
+  season: string;
+  setSeason(id: string): void;
 
   /** Шторка пополнения баланса. */
   /** Окно оплаты и его вкладка: баланс или премиум-крутки. */
@@ -72,6 +77,12 @@ export const useApp = create<AppState>((set, get) => ({
 
   game: null,
   openGame: (game) => set({ game }),
+
+  season: currentSeason(),
+  setSeason: (id) => {
+    applyTone({ season: id });
+    set({ season: currentSeason() });
+  },
 
   topup: null,
   setTopup: (topup) => set({ topup }),

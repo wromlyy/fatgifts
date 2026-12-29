@@ -25,6 +25,7 @@ import { SettingsService } from '../settings/settings.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BroadcastService } from '../bot/broadcast.service';
 import { DecorService, EMOJI_ID_RE } from '../system/decor.service';
+import { StoryService } from '../system/story.service';
 import { EventsService } from '../common/events.service';
 import { EmojiService } from '../system/emoji.service';
 import { CollectiblesService } from '../game/collectibles.service';
@@ -52,6 +53,7 @@ export class GameController {
     private readonly events: EventsService,
     private readonly collectibles: CollectiblesService,
     private readonly crypto: CryptoPayService,
+    private readonly story: StoryService,
   ) {}
 
   // ---------------------------------------------------------------- Капча в Mini App
@@ -143,6 +145,13 @@ export class GameController {
   withdraw(@CurrentUser() user: User, @Param('id') id: string, @Body() body: unknown, @ClientIp() ip: string | null, @DeviceHash() dev: string | null) {
     const { key } = KeyBody.parse(body);
     return this.withdrawals.request(user, id, key, { ip, deviceHash: dev });
+  }
+
+  /** Картинка выигрыша для сторис Telegram. */
+  @Post('inventory/:id/story')
+  @RateLimit({ limit: 6, windowSec: 60 })
+  shareStory(@CurrentUser() user: User, @Param('id') id: string) {
+    return this.story.create(user, id);
   }
 
   @Post('inventory/buy')
@@ -287,6 +296,7 @@ export class PublicController {
     private readonly decorService: DecorService,
     private readonly emoji: EmojiService,
     private readonly prisma: PrismaService,
+    private readonly story: StoryService,
   ) {}
 
   @Get('feed')
@@ -371,6 +381,20 @@ export class PublicController {
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.end(img.buffer);
+  }
+
+  /** Картинка для сторис: её скачивает Telegram, поэтому без авторизации, но с подписью в имени. */
+  @Get('story/:file')
+  @RateLimit({ limit: 60, windowSec: 60 })
+  async storyImage(@Param('file') file: string, @Res() res: Response) {
+    const png = await this.story.image(file).catch(() => null);
+    if (!png) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.end(png);
   }
 
   /** Название приложения (без авторизации: нужно до входа). */

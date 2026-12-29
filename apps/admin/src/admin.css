@@ -348,3 +348,12 @@ tr.clickable:hover td { background: #202022; }
 
 /* Рамку фокуса показываем у полей и кнопок внутри окна, а не у самого окна */
 dialog.modal, dialog.modal:focus, dialog.modal:focus-visible { outline: none !important; }
+
+/* Праздничные темы */
+.season-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.season-card { display: grid; gap: 6px; align-content: start; padding: 10px; border-radius: 16px; border: 2px solid var(--glass-border); }
+.season-card[data-active] { border-color: var(--c-success); }
+.season-art { position: relative; height: 110px; border-radius: 10px; overflow: hidden; margin-bottom: 4px; }
+.season-art svg { width: 100%; height: 100%; display: block; }
+.season-dots { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; }
+.season-dots i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; }

@@ -78,6 +78,19 @@ a { color: var(--link); }
 /* Фон вкладки: свет из центра и узор кольцами */
 .wall { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(max(110vw, 560px) 62% at 50% 26%, var(--a), var(--b) 52%, var(--c) 100%); }
 .wall::before { content: ''; position: absolute; inset: 0; background: var(--c); -webkit-mask: url('./assets/pattern-wall.svg') 50% calc(26vh - 600px) / 1200px 1200px no-repeat; mask: url('./assets/pattern-wall.svg') 50% calc(26vh - 600px) / 1200px 1200px no-repeat; }
+:root[data-season] .wall::before { -webkit-mask-image: var(--wall); mask-image: var(--wall); }
+
+/* Праздничная тема: частицы между фоном и карточками */
+.season { position: fixed; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.season svg { position: absolute; top: 0; animation: season-fall linear infinite; }
+.season-up svg { animation-name: season-rise; }
+@keyframes season-fall { from { transform: translate3d(0, -8vh, 0) rotate(0); } to { transform: translate3d(var(--dx), 106vh, 0) rotate(300deg); } }
+@keyframes season-rise { from { transform: translate3d(0, 106vh, 0) rotate(-14deg); } 50% { transform: translate3d(var(--dx), 50vh, 0) rotate(14deg); } to { transform: translate3d(0, -8vh, 0) rotate(-14deg); } }
+:root.lite .season svg:nth-child(n + 8) { display: none; }
+/* Пустые сектора — в цвет темы */
+:root[data-season]:not([data-premium]) .wheel { --miss1: var(--b); --miss2: var(--card2); }
+/* Снег на таб-баре */
+:root[data-season='newyear'] .tabs::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='18'%3E%3Cpath fill='%23fff' d='M0 0H72V5C67 5 66 11 61 11S55 6 49 6 45 15 39 15 33 6 27 6 23 10 18 10 13 5 9 5 4 9 0 5Z'/%3E%3C/svg%3E") 0 0 repeat-x; }
 
 /* ---------------------------------------------------------------- Поверхности */
 .section { background: var(--section); border-radius: 26px; overflow: hidden; position: relative; }
@@ -220,6 +233,7 @@ textarea.field { padding: 12px 16px; }
 
 @media (prefers-reduced-motion: reduce) {
   .strip-track, .skeleton, .float { animation: none !important; }
+  .season { display: none; }
 }
 
 /* Спойлер как в Telegram: «шум» до нажатия */

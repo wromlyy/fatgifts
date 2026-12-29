@@ -10,7 +10,7 @@ interface HapticFeedback {
 
 interface TgWebApp {
   initData: string;
-  initDataUnsafe: { start_param?: string; user?: { id: number; first_name?: string; username?: string; photo_url?: string; allows_write_to_pm?: boolean } };
+  initDataUnsafe: { start_param?: string; user?: { id: number; first_name?: string; username?: string; photo_url?: string; is_premium?: boolean; allows_write_to_pm?: boolean } };
   platform: string;
   version: string;
   colorScheme: 'light' | 'dark';
@@ -24,6 +24,7 @@ interface TgWebApp {
   openTelegramLink(url: string): void;
   openLink(url: string): void;
   showAlert?(msg: string): void;
+  shareToStory?(mediaUrl: string, params?: { text?: string; widget_link?: { url: string; name?: string } }): void;
   HapticFeedback?: HapticFeedback;
   BackButton?: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   isVersionAtLeast?(v: string): boolean;

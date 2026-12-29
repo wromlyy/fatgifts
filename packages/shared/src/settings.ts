@@ -136,6 +136,8 @@ export interface GameSettings {
     danger: string;
     orbs: boolean;
   };
+  /** Праздничная тема Mini App: id из seasons.ts или none. */
+  season: { active: string };
   /** Кепки: выпадают на колесе вместо звёзд; собрал target штук — забираешь подарок. */
   caps: {
     name: string; // название во множественном числе
@@ -289,6 +291,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     orbs: false,
   },
 
+  season: { active: 'none' },
   caps: { name: 'Кепки', emojiId: '5400365459923049246', target: 4, rewardPrizeSlug: 'bear' },
   emoji: { packs: ['RestrictedEmoji', 'GiftsGiftsGifts', 'AnimatedAsianEmoji', 'tgiosicons', 'RGBHearts'], library: [] },
   wheels: { mode: 'DUAL', regularTitle: 'Обычное колесо', premiumTitle: 'Премиум-колесо', premiumSpinCoins: 10 },

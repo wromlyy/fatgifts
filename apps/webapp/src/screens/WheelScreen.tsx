@@ -10,7 +10,9 @@ import { LoseSheet } from './LoseSheet';
 import { Wheel, type WheelHandle } from '../wheel/Wheel';
 import { serverNow, setMe, useFeed, useMe, useNow, useWheel } from '../hooks';
 import { demoMode, post, randomKey, ApiError } from '../lib/api';
-import { haptic, openTgLink, setChrome } from '../lib/tg';
+import { haptic, openTgLink } from '../lib/tg';
+import { applyTone } from '../lib/season';
+import { ShareButton } from '../ui/ShareButton';
 import { countdown, plural } from '../lib/format';
 import { errorText, guarded, useApp } from '../store';
 
@@ -36,10 +38,8 @@ export function WheelScreen() {
   // Премиум-колесо перекрашивает весь экран (data-premium в styles.css).
   const premiumTone = dual && view === 'premium';
   useEffect(() => {
-    const root = document.documentElement;
-    root.toggleAttribute('data-premium', premiumTone);
-    setChrome(premiumTone ? '#c2123f' : '#1f58e6');
-    return () => root.removeAttribute('data-premium');
+    applyTone({ premium: premiumTone });
+    return () => applyTone({ premium: false });
   }, [premiumTone]);
 
   // Призы колеса — уникальные подарки с секторов (без «Мимо»), от дорогих к дешёвым.
@@ -324,7 +324,8 @@ function ResultModal({ result, onClose, onAgain, me }: { result: SpinResultDto |
           </div>
           <div className="relative mt-6 grid gap-2.5">
             {canAgain && <GlassButton variant="gold" size="lg" onClick={onAgain}>Крутить ещё</GlassButton>}
-            <GlassButton onClick={onClose}>Готово</GlassButton>
+            {result.inventoryItemId && <ShareButton itemId={result.inventoryItemId} name={result.prize.name} refLink={me.refLink} />}
+            <GlassButton variant="ghost" onClick={onClose}>Готово</GlassButton>
           </div>
         </div>
       )}

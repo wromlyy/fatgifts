@@ -107,7 +107,7 @@ function me(): MeDto {
     maintenance: { enabled: false, message: '' },
     isAdmin: false,
     inviteReward: 1,
-    ui: { appName: 'Колесо подарков', loseEmojiId: '', texts: {}, contactUsername: '@durovrelayeRR', premiumSpinCoins: 10 },
+    ui: { appName: 'Колесо подарков', loseEmojiId: '', texts: {}, contactUsername: '@durovrelayeRR', premiumSpinCoins: 10, season: 'none' },
     caps: { count: state.caps, target: 4, name: 'Кепки', iconUrl: './prizes/cap.svg', reward: prizes.bear },
     collectibles: [{ id: 'caps', name: 'Кепки', emojiId: null, iconUrl: './prizes/cap.svg', count: state.caps, target: 4, reward: prizes.bear }],
   };

@@ -77,7 +77,7 @@ export interface MeDto {
   /** Сколько прокрутов получает пригласивший за каждого друга. */
   inviteReward: number;
   /** Тексты и оформление из админки (название приложения, плашка проигрыша). */
-  ui: { appName: string; loseEmojiId: string; texts: Record<string, string>; contactUsername: string; premiumSpinCoins: number };
+  ui: { appName: string; loseEmojiId: string; texts: Record<string, string>; contactUsername: string; premiumSpinCoins: number; /** Праздничная тема (id из seasons.ts или none). */ season: string };
 }
 
 export interface AuthResponse {

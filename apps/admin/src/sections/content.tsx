@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ButtonsBuilder, MediaPicker, RichEditor, TgPreview, useBotChats, type PreviewButton } from '../editor';
-import { applyTheme, DEFAULT_CONTENT, DEFAULT_SETTINGS, isSafeColor, THEME_LABELS, type GameSettings, type Theme } from '@fw/shared';
+import { applyTheme, DEFAULT_CONTENT, DEFAULT_SETTINGS, isSafeColor, ringPattern, SEASON_IDS, SEASONS, THEME_LABELS, type GameSettings, type Theme } from '@fw/shared';
 import { Badge, Btn, Card, Check, Input, Modal, NumberInput, PercentInput, Select, Table, TextArea } from '../ui';
 import { del, dt, post, ppmToPct, put } from '../api';
 import { useAct, useGet, userLabel } from '../lib';
@@ -134,6 +134,7 @@ export function Content() {
   if (!data) return <div className="skeleton" style={{ height: 300 }} />;
   return (
     <div className="stack">
+    <SeasonPicker />
     <WelcomeEditor />
     <ThemeEditor />
     <DecorSettings />
@@ -225,7 +226,42 @@ function WelcomeEditor() {
   );
 }
 
-/** Глобальные цвета Mini App и админки. Предпросмотр применяется к текущей странице. */
+/** Праздничные темы Mini App: включается одна, по умолчанию — ни одной. */
+export function SeasonPicker() {
+  const { data } = useGet<GameSettings>('/admin/settings');
+  const { busy, run } = useAct();
+  if (!data) return <div className="skeleton" style={{ height: 240 }} />;
+  const active = data.season?.active ?? 'none';
+  const on = active !== 'none';
+  const set = (id: string) => run(() => put('/admin/settings/season', { active: id }), id === 'none' ? 'Тема выключена' : `Тема «${SEASONS[id as keyof typeof SEASONS].title}» включена`, ['/admin/settings']);
+  return (
+    <Card title="Праздничные темы" actions={on ? <Btn variant="danger" disabled={busy} onClick={() => set('none')}>Выключить тему</Btn> : <Badge>все выключены</Badge>}>
+      <p className="muted" style={{ marginTop: 0 }}>Тема меняет цвета вкладок, узор, обод колеса и картинку для сторис, на фоне летят снег, сердца или листья. Сама по датам не включается. Игроки увидят её в течение 30 секунд.</p>
+      <div className="season-grid">
+        {SEASON_IDS.map((id) => {
+          const s = SEASONS[id];
+          const current = active === id;
+          return (
+            <div key={id} className="season-card" data-active={current || undefined}>
+              <div className="season-art" style={{ background: `radial-gradient(circle at 50% 45%, ${s.tones[0].a}, ${s.tones[0].b} 60%, ${s.tones[0].c})` }}>
+                <svg viewBox="400 400 400 400" preserveAspectRatio="xMidYMid slice" fill={s.tones[0].c} aria-hidden dangerouslySetInnerHTML={{ __html: ringPattern(s, 1200, [50, 92, 136, 182, 230]) }} />
+                <span className="season-dots" aria-hidden>{s.tones.map((t) => <i key={t.b} style={{ background: t.b }} />)}</span>
+              </div>
+              <b>{s.title}{current && <> <Badge tone="ok">включена</Badge></>}</b>
+              <small className="muted">{s.when}</small>
+              <div className="row" style={{ gap: 6 }}>
+                <Btn variant={current ? 'danger' : 'gold'} disabled={busy} onClick={() => set(current ? 'none' : id)}>{current ? 'Выключить' : 'Включить'}</Btn>
+                <a className="btn btn-ghost" href={`../?season=${id}`} target="_blank" rel="noreferrer">Посмотреть</a>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+/** Глобальные цвета админки. Предпросмотр применяется к текущей странице. */
 export function ThemeEditor() {
   const { data } = useGet<GameSettings>('/admin/settings');
   const [t, setT] = useState<Theme | null>(null);
@@ -247,7 +283,7 @@ export function ThemeEditor() {
   return (
     <Card title="Оформление: глобальные цвета">
       <p className="muted" style={{ marginTop: 0 }}>
-        Цвета применяются и в Mini App, и в админке. Формат: <code>#RRGGBB</code>, <code>rgb()</code> или <code>rgba()</code> (для стеклянных поверхностей удобна прозрачность).
+        Цвета админки. У Mini App палитра своя, её меняют праздничные темы выше. Формат: <code>#RRGGBB</code>, <code>rgb()</code> или <code>rgba()</code> (для стеклянных поверхностей удобна прозрачность).
       </p>
       <div className="row">
         {PRESETS.map((p) => (

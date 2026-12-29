@@ -9,6 +9,7 @@ import { get, post, randomKey } from '../lib/api';
 import { haptic } from '../lib/tg';
 import { plural } from '../lib/format';
 import { errorText, guarded, useApp } from '../store';
+import { ShareButton } from '../ui/ShareButton';
 import { ClaimNote } from './WheelScreen';
 
 
@@ -188,6 +189,7 @@ export function InventoryScreen() {
             <div className="mt-4 grid gap-2">
               {picked.prize.withdrawable && <GlassButton variant="gold" onClick={() => withdraw(picked)}><PaperPlaneTilt size={18} weight="fill" />Отправить себе в Telegram</GlassButton>}
               {picked.prize.coinValue > 0 && <GlassButton variant="tint" onClick={() => exchangeCoins(picked)}><StarIcon size={19} />Обменять на {picked.prize.coinValue} {plural(picked.prize.coinValue, 'звезду', 'звезды', 'звёзд')}</GlassButton>}
+              {me && <ShareButton itemId={picked.id} name={picked.prize.name} refLink={me.refLink} />}
             </div>
           </div>
         )}

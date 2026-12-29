@@ -2,6 +2,8 @@ export * from './enums.js';
 export * from './ppm.js';
 export * from './settings.js';
 export * from './theme.js';
+export * from './season-icons.js';
+export * from './seasons.js';
 export * from './decor.js';
 export * from './chance.js';
 export * from './api-types.js';

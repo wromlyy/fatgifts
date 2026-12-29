@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useRef, type ButtonHTMLAttributes, type HTMLAttr
 import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps } from 'framer-motion';
 import { X } from '@phosphor-icons/react';
 import { haptic } from '../lib/tg';
+import { toneStyle } from '../lib/season';
 
 /**
  * Базовые примитивы. Названия (Glass*) сохранены ради совместимости экранов:
@@ -108,7 +109,7 @@ function ModalInner({ onClose, title, hideTitle, children, className, full }: Om
         exit={{ opacity: 0 }}
         transition={{ duration: 0.18 }}
         className={cx(full ? 'win-full h-full w-full overflow-y-auto px-4' : 'paper w-full max-w-[350px] overflow-hidden rounded-[32px] p-5', className)}
-        style={full ? { paddingTop: 'calc(var(--safe-top) + 12px)', paddingBottom: 'calc(var(--safe-bottom) + 24px)' } : undefined}
+        style={full ? { ...toneStyle('friends'), paddingTop: 'calc(var(--safe-top) + 12px)', paddingBottom: 'calc(var(--safe-bottom) + 24px)' } : undefined}
         data-tone={full ? 'friends' : undefined}
       >
         <div className="mb-2 flex items-start justify-between gap-3">

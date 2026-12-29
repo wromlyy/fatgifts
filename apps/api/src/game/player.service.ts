@@ -171,7 +171,7 @@ export class PlayerService {
   async me(userOrId: User | string): Promise<MeDto> {
     const user = typeof userOrId === 'string' ? await this.prisma.user.findUniqueOrThrow({ where: { id: userOrId } }) : userOrId;
     const now = new Date();
-    const [referralCfg, branding, content, collectibles, wheelsCfg, withdrawalCfg] = await Promise.all([this.settings.get('referral'), this.settings.get('branding'), this.settings.content(), this.collectibles.forUser(user.id), this.settings.get('wheels'), this.settings.get('withdrawal')]);
+    const [referralCfg, branding, content, collectibles, wheelsCfg, withdrawalCfg, seasonCfg] = await Promise.all([this.settings.get('referral'), this.settings.get('branding'), this.settings.content(), this.collectibles.forUser(user.id), this.settings.get('wheels'), this.settings.get('withdrawal'), this.settings.get('season')]);
     const [{ chance, boostedLeft, activeFriends }, friendsTotal, percentile, maintenance, admin] = await Promise.all([
       this.chanceFor(user),
       this.prisma.referral.count({ where: { referrerId: user.id, status: { in: ['QUALIFIED', 'REWARDED', 'PENDING'] } } }),
@@ -214,6 +214,7 @@ export class PlayerService {
         texts: Object.fromEntries(Object.entries(content).filter(([k]) => /^(lose|win|withdraw)\./.test(k))),
         contactUsername: withdrawalCfg.contactUsername ? `@${withdrawalCfg.contactUsername.replace(/^@/, '')}` : '',
         premiumSpinCoins: Math.max(0, wheelsCfg.premiumSpinCoins ?? 0),
+        season: seasonCfg.active,
       },
       caps: caps ? { count: caps.count, target: caps.target, name: caps.name, iconUrl: caps.iconUrl, reward: caps.reward } : { count: 0, target: 4, name: 'Кепки', iconUrl: '/prizes/cap.svg', reward: null },
       collectibles,

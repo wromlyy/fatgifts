@@ -13,14 +13,13 @@ import { TopupSheet } from './screens/TopupSheet';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { CaptchaModal, ChannelGateSheet } from './screens/Guards';
 import { login, ApiError } from './lib/api';
-import { askWriteAccess, setChrome } from './lib/tg';
+import { askWriteAccess } from './lib/tg';
+import { applyTone } from './lib/season';
+import { SeasonParticles } from './ui/Season';
 import { queryClient, setMe, useGiveaways, useMe, useTasks } from './hooks';
 import { errorText, useApp } from './store';
 
 const SCREENS = { games: GamesScreen, wheel: WheelScreen, giveaways: GiveawaysScreen, tasks: TasksScreen, friends: FriendsScreen, inventory: InventoryScreen, profile: ProfileScreen } as const;
-
-/** Основной цвет вкладки (--b из styles.css) — для шапки Telegram. */
-const CHROME: Record<keyof typeof SCREENS, string> = { wheel: '#1f58e6', games: '#d6226e', giveaways: '#7535ea', tasks: '#0b8743', friends: '#0a7dab', inventory: '#d04a12', profile: '#40527f' };
 
 type Boot = { state: 'loading' } | { state: 'ready' } | { state: 'error'; message: string; banned?: boolean };
 
@@ -35,10 +34,15 @@ export function App() {
   const me = useMe(ready);
 
   // Цвет вкладки: переменные в styles.css выбираются по data-tone.
-  useLayoutEffect(() => {
-    document.documentElement.dataset.tone = tab;
-    setChrome(CHROME[tab]);
-  }, [tab]);
+  useLayoutEffect(() => applyTone({ tab }), [tab]);
+
+  // Праздничная тема из админки: приходит вместе с балансом, меняется без перезапуска.
+  const season = useApp((s) => s.season);
+  const setSeason = useApp((s) => s.setSeason);
+  const nextSeason = me.data?.ui?.season;
+  useEffect(() => {
+    if (nextSeason !== undefined) setSeason(nextSeason);
+  }, [nextSeason, setSeason]);
 
   const start = async () => {
     setBoot({ state: 'loading' });
@@ -90,6 +94,7 @@ export function App() {
   return (
     <>
       <div className="wall" aria-hidden />
+      <SeasonParticles id={season} />
       <Toasts />
       <main className={`relative z-10 mx-auto w-full max-w-[540px] px-4${tab === 'games' ? ' main-wide' : ''}`} style={{ paddingTop: 'calc(var(--safe-top) + 12px)', paddingBottom: showTabs ? 'calc(var(--safe-bottom) + 108px)' : 'calc(var(--safe-bottom) + 24px)' }}>
         {boot.state === 'error' ? (

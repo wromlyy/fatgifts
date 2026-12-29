@@ -49,6 +49,7 @@ import { StorageService } from './system/storage.service';
 import { BackupService } from './system/backup.service';
 import { SchedulerService } from './system/scheduler.service';
 import { DecorService } from './system/decor.service';
+import { StoryService } from './system/story.service';
 import { AuthController } from './api/auth.controller';
 import { GameController, PublicController } from './api/game.controller';
 import { AdminGuard } from './admin/admin-auth';
@@ -75,7 +76,7 @@ import { WelcomeService } from './bot/welcome.service';
     WheelService, SpinService, InventoryService, ReferralsService, TasksService, FeedService, CaptchaService, ChannelsService,
     FingerprintService, RiskService, NftGateService, PaymentsService, CryptoPayService, GiftAccountService, UserbotGiftSender, ManualGiftSender,
     WithdrawalService, GiftShopService, NftImportService, NftPrizeService, NftRenderService, IpGuardService, GiftQueueService, BotService, NotifyService, BroadcastService, TriggersService, StorageService,
-    BackupService, SchedulerService, DecorService, GiveawaysService, MessagingService, EmojiService, ChatsService, AdminBotService, CollectiblesService, WelcomeService, UserGuard, AdminGuard,
+    BackupService, SchedulerService, DecorService, StoryService, GiveawaysService, MessagingService, EmojiService, ChatsService, AdminBotService, CollectiblesService, WelcomeService, UserGuard, AdminGuard,
     { provide: APP_GUARD, useClass: RateLimitGuard },
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
   ],

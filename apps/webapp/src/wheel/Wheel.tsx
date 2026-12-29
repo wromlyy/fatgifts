@@ -4,6 +4,8 @@ import type { SectorDto } from '@fw/shared';
 import { haptic } from '../lib/tg';
 import { reducedMotion } from '../lib/perf';
 import { backdropOf } from '../ui/common';
+import { RimIcons } from '../ui/Season';
+import { useApp } from '../store';
 import { jitterFromId, sectorAt, spinAngle, targetRotation, TURNS, windupAngle, WINDUP_MS } from './timeline';
 
 export interface WheelHandle {
@@ -39,6 +41,7 @@ const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void
   const root = useRef<HTMLDivElement>(null);
   const rotor = useRef<HTMLDivElement>(null);
   const pointer = useRef<HTMLDivElement>(null);
+  const season = useApp((s) => s.season);
   const highlights = useRef<(SVGPathElement | null)[]>([]);
   const rotation = useRef(0);
   const busy = useRef(false);
@@ -168,6 +171,7 @@ const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void
   return (
     <div ref={root} className={`wheel ${premium ? 'wheel-premium' : ''} relative mx-auto aspect-square w-full max-w-[372px]`}>
       <div className="wheel-rim" aria-hidden />
+      <RimIcons id={season} />
       <div ref={rotor} role="img" aria-label={label} className="absolute inset-[20px]" style={{ transform: 'rotate(0deg)', willChange: 'transform', backfaceVisibility: 'hidden' }}>
         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="absolute inset-0 h-full w-full" aria-hidden>
           <defs>
