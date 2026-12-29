@@ -1,3 +1,4 @@
+import { Sticker } from '../ui/Sticker';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PaperPlaneTilt } from '@phosphor-icons/react';
@@ -159,7 +160,7 @@ export function InventoryScreen() {
           const price = offer?.price ?? prize?.coinValue ?? 0;
           return (
             <div key={key} className="gcard" style={backdropVars(prize?.slug ?? offer?.name)}>
-              {offer?.imageUrl ? <img className="sticker h-[66px] w-[66px]" src={offer.imageUrl} alt="" />
+              {offer?.imageUrl ? <Sticker className="h-[66px] w-[66px]" size={66} src={offer.imageUrl} alt="" />
                 : prize ? <PrizeImage prize={prize} size={86} />
                 : <span className="grid h-[66px] place-items-center text-[40px]" aria-hidden>{offer?.emoji ?? '🎁'}</span>}
               <span className="nm">{name}</span>

@@ -4,6 +4,7 @@ import { ArrowLeft, Check, CheckCircle, Megaphone, ShareNetwork, ShieldCheck, Tr
 import type { GiveawayDetailDto, GiveawayDto, GiveawayJoinResultDto, GiveawayPrizeDto } from '@fw/shared';
 import { GlassButton, Skeleton } from '../ui/glass';
 import { EmptyState, NftAttrs, PrizeImage, ScreenHeader, StarIcon, backdropVars } from '../ui/common';
+import { Sticker } from '../ui/Sticker';
 import { setMe, useGiveaway, useGiveaways, useMe, useNow } from '../hooks';
 import { ApiError, get, post, randomKey } from '../lib/api';
 import { haptic, openInvoice, openTgLink, tg } from '../lib/tg';
@@ -97,7 +98,7 @@ function Media({ g, height, autoPlay = true }: { g: Pick<GiveawayDto, 'mediaUrl'
         <div className="absolute inset-0 grid place-items-center"><TgEmoji id={g.prizes[0].customEmojiId} alt="🎁" size={height * 0.62} /></div>
       ) : top ? (
         <div className="absolute inset-0 grid place-items-center">
-          <img src={top.imageUrl} alt={top.name} className="sticker-big" style={{ width: height * 0.74, height: height * 0.74 }} />
+          <Sticker src={top.imageUrl} size={height * 0.74} kind="big" alt={top.name} style={{ width: height * 0.74, height: height * 0.74 }} />
         </div>
       ) : (
         <div className="absolute inset-0 grid place-items-center text-white/80"><Trophy size={height * 0.4} weight="fill" /></div>

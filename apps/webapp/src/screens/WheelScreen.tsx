@@ -13,6 +13,7 @@ import { demoMode, post, randomKey, ApiError } from '../lib/api';
 import { haptic, openTgLink } from '../lib/tg';
 import { applyTone } from '../lib/season';
 import { SeasonHat } from '../ui/Season';
+import { Sticker } from '../ui/Sticker';
 import { ShareButton } from '../ui/ShareButton';
 import { countdown, plural } from '../lib/format';
 import { errorText, guarded, useApp } from '../store';
@@ -240,7 +241,7 @@ function LiveStrip({ streak }: { streak: number }) {
             <div className="strip-track">
               {[...items, ...items].map((f, i) => (
                 <div key={`${f.id}-${i}`} className="win-chip" aria-hidden={i >= items.length || undefined}>
-                  <img src={f.prize.imageUrl} alt={f.prize.name} width={27} height={27} className="gift-img h-[27px] w-[27px]" loading="lazy" />
+                  <Sticker src={f.prize.imageUrl} size={27} alt={f.prize.name} className="h-[27px] w-[27px]" loading="lazy" />
                   <span>{f.maskedName}</span>
                 </div>
               ))}

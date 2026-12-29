@@ -4,6 +4,7 @@ import { Flame, Gift, Plus } from '@phosphor-icons/react';
 import { CountUp } from './motion';
 import { demoMode } from '../lib/api';
 import { cx } from './glass';
+import { Sticker } from './Sticker';
 import { useApp } from '../store';
 
 /** Фон подарка, как у коллекционных подарков Telegram: светлый центр и тёмный край. */
@@ -26,11 +27,11 @@ export function PrizeImage({ prize, size = 64, glow, className }: { prize: Pick<
   const img = Math.round(size * (glow || big ? 0.86 : 0.76));
   return (
     <div className={cx('gift-bd shrink-0', big && 'gift-bd-big', className)} style={{ width: size, height: size, ...backdropVars(prize.slug) }}>
-      <img
+      <Sticker
         src={prize.imageUrl}
+        size={img}
+        kind={big ? 'big' : 'small'}
         alt={prize.name}
-        width={img}
-        height={img}
         loading="lazy"
         className="gift-img"
         referrerPolicy="no-referrer"

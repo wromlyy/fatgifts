@@ -1,4 +1,5 @@
 import type { MeDto } from '@fw/shared';
+import { Sticker } from '../ui/Sticker';
 import { GlassButton, GlassSheet } from '../ui/glass';
 import { StreakDays } from '../ui/common';
 import { TgEmoji } from '../ui/rich';
@@ -29,7 +30,7 @@ export function LoseSheet({ open, onClose, onAgain, me }: { open: boolean; onClo
   };
 
   return (
-    <GlassSheet open={open} onClose={onClose} title={t['lose.title'] ?? 'Упс..'} hero={me.ui.loseEmojiId ? <span className="sticker-big"><TgEmoji id={me.ui.loseEmojiId} alt="🎁" size={150} /></span> : <img src="./prizes/gift.webp" alt="" width={168} height={168} className="sticker-big" />}>
+    <GlassSheet open={open} onClose={onClose} title={t['lose.title'] ?? 'Упс..'} hero={me.ui.loseEmojiId ? <span className="sticker-big"><TgEmoji id={me.ui.loseEmojiId} alt="🎁" size={150} /></span> : <Sticker src="./prizes/gift.webp" size={168} kind="big" alt="" className="h-[168px] w-[168px]" />}>
       <div className="flex flex-col items-center pb-1 text-center" role="status" aria-live="assertive">
         <p className="fatter mt-1 text-[38px]">{t['lose.title'] ?? 'Упс..'}</p>
         <p className="fat mt-1 text-[19px]">{t['lose.subtitle'] ?? 'Не повезло'}</p>

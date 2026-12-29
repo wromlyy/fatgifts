@@ -33,10 +33,13 @@ export function ArenaScreen() {
   const [modal, show] = useState('');
   const pending = useRef<{ signature: string; key: string }>();
   const r = query.data;
+  // Пока банк пуст, часам идти незачем.
+  const running = !!r?.closes;
   useEffect(() => {
-    const timer = setInterval(() => tick(Date.now()), 150);
+    if (!running) return;
+    const timer = setInterval(() => tick(Date.now()), 250);
     return () => clearInterval(timer);
-  }, []);
+  }, [running]);
   const settled = r && r.history[0]?.id === r.id;
   const participated = r?.players.some(p => p.mine);
   const lastEntry = useRef<number>();
@@ -53,7 +56,7 @@ export function ArenaScreen() {
   const total = players.reduce((n,p) => n+p.stake,0);
   const mine = players.find(p => p.mine)?.stake ?? 0;
   const offset = r.now-query.dataUpdatedAt;
-  const elapsed = time+offset-closes;
+  const elapsed = Math.max(time,query.dataUpdatedAt)+offset-closes;
   const open = !closes || elapsed < 0;
   const result = winner !== null && settled;
   const remaining = Math.max(0,Math.ceil(((result ? THROW_MS+RESULT_MS : open ? 0 : THROW_MS)-elapsed)/1000));

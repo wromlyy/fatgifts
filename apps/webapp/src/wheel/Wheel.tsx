@@ -2,10 +2,11 @@ import { forwardRef, memo, useImperativeHandle, useMemo, useRef } from 'react';
 import { PaperPlaneTilt } from '@phosphor-icons/react';
 import type { SectorDto } from '@fw/shared';
 import { haptic } from '../lib/tg';
-import { reducedMotion } from '../lib/perf';
+import { reducedMotion, reportFps } from '../lib/perf';
 import { backdropOf } from '../ui/common';
 import { SEASON_ICONS, seasonOf } from '@fw/shared';
 import { SeasonHat, WheelDecor } from '../ui/Season';
+import { Sticker } from '../ui/Sticker';
 import { useApp } from '../store';
 import { jitterFromId, sectorAt, spinAngle, targetRotation, TURNS, windupAngle, WINDUP_MS } from './timeline';
 
@@ -35,8 +36,8 @@ const FALLBACK_CAP = './prizes/cap.svg';
 
 /**
  * Колесо: надутый обод, сектор — фон своего подарка, подарок — стикер, центр — самолётик,
- * он же кнопка. Вращается HTML-слой через transform; картинки лежат отдельным слоем поверх SVG,
- * поэтому подсветка сектора не перерисовывает их тени.
+ * он же кнопка. Вращается HTML-слой через transform: сектора и подарки — одна готовая
+ * текстура, подсветка сектора лежит отдельным слоем и их не перерисовывает.
  */
 const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void; hubLabel?: string; hubDisabled?: boolean; premium?: boolean }>(function Wheel({ sectors, onHub, hubLabel = 'Крутить', hubDisabled, premium }, ref) {
   const root = useRef<HTMLDivElement>(null);
@@ -133,15 +134,18 @@ const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void
         const half = (geo.ends[idx] - geo.starts[idx]) / 2;
         const to = targetRotation(from, center, jitterFromId(sectorId, half), reducedMotion ? 1 : TURNS);
         const spinStart = performance.now();
+        let frames = 0;
         await new Promise<void>((done) => {
           const step = (now: number) => {
             const { angle, done: finished } = spinAngle(from, to, now - spinStart, reducedMotion);
             onFrame(angle, now);
+            frames++;
             if (finished) done();
             else requestAnimationFrame(step);
           };
           requestAnimationFrame(step);
         });
+        reportFps(frames, performance.now() - spinStart);
         const settled = ((to % 360) + 360) % 360;
         rotation.current = settled;
         setRotation(settled);
@@ -193,7 +197,6 @@ const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void
             return (
               <g key={s.id}>
                 <path d={path} fill={`url(#sec-${s.id})`} />
-                <path ref={(el) => (highlights.current[i] = el)} d={path} fill="#fff" fillOpacity={0.28} style={{ opacity: 0, transition: 'opacity 140ms linear' }} />
                 {s.prize.type === 'EMPTY' && icons && (
                   <path d={SEASON_ICONS[icons[i % icons.length]]} fill="#fff" fillOpacity={0.3} transform={`rotate(${mid} ${C} ${C}) translate(${C} ${C - R * 0.47}) scale(.11) translate(-128 -128)`} />
                 )}
@@ -210,17 +213,18 @@ const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void
             return <line key={i} x1={C} y1={C} x2={x} y2={y} stroke="#fff" strokeWidth={4} />;
           })}
         </svg>
-        <div className="absolute inset-0" style={{ willChange: 'transform' }} aria-hidden>
+        <div className="absolute inset-0" aria-hidden>
           {sectors.map((s, i) => {
             if (s.prize.type === 'EMPTY') return null;
             const { mid, x, y } = at(i);
             return (
-              <img
+              <Sticker
                 key={s.id}
+                kind="flat"
+                size={(size / 100) * 332}
                 src={s.prize.imageUrl}
                 alt=""
                 draggable={false}
-                className="wheel-gift"
                 style={{ width: `${size}%`, height: `${size}%`, left: `${(x / SIZE) * 100}%`, top: `${(y / SIZE) * 100}%`, transform: `translate(-50%, -50%) rotate(${mid}deg)` }}
                 onError={(e) => {
                   if (s.prize.type === 'CAPS' && !e.currentTarget.src.endsWith('cap.svg')) e.currentTarget.src = FALLBACK_CAP;
@@ -229,6 +233,12 @@ const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void
             );
           })}
         </div>
+        {/* Подсветка — свой слой: иначе на каждом щелчке перерисовывались бы все сектора. */}
+        <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="wheel-lights absolute inset-0 h-full w-full" style={{ willChange: 'transform' }} aria-hidden>
+          {sectors.map((s, i) => (
+            <path key={s.id} ref={(el) => (highlights.current[i] = el)} d={wedge(geo.starts[i], geo.ends[i], R)} fill="#fff" fillOpacity={0.2} style={{ opacity: 0 }} />
+          ))}
+        </svg>
       </div>
 
       <WheelDecor id={season} />
@@ -238,8 +248,9 @@ const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void
         <span>{hubLabel}</span>
       </button>
 
-      <div ref={pointer} className="pointer-events-none absolute left-1/2 top-[-16px] z-[4] w-[50px]" style={{ transform: 'translateX(-50%)', transformOrigin: '50% 35%', willChange: 'transform', filter: 'drop-shadow(0 5px 4px rgba(0,0,0,.35))' }}>
-        <svg viewBox="0 0 54 62" className="block w-full" aria-hidden>
+      <div ref={pointer} className="pointer-events-none absolute left-1/2 top-[-16px] z-[4] w-[50px]" style={{ transform: 'translateX(-50%)', transformOrigin: '50% 35%', willChange: 'transform' }}>
+        <svg viewBox="0 0 54 62" className="block w-full overflow-visible" aria-hidden>
+          <path d="M27 57C22 46 6 38 6 23a21 19 0 0 1 42 0C48 38 32 46 27 57Z" fill="#000" stroke="#000" strokeWidth={5} opacity={0.2} transform="translate(0 4)" />
           <path d="M27 57C22 46 6 38 6 23a21 19 0 0 1 42 0C48 38 32 46 27 57Z" fill="#FFD021" stroke="#fff" strokeWidth={5} strokeLinejoin="round" />
           <circle cx={27} cy={23} r={7.5} fill="#fff" />
         </svg>

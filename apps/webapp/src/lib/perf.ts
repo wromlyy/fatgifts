@@ -1,13 +1,23 @@
+import { safeStorage } from './storage';
+
 /**
- * Облегчённый режим: без blur и дрейфа орбов на слабых устройствах, при низком
- * FPS и при prefers-reduced-motion. Ставит класс `lite` на <html>.
+ * Лёгкий режим для слабых телефонов: класс `lite` на <html> убирает бесконечные анимации,
+ * размытые тени и часть частиц. Включается по классу устройства из Telegram, по памяти и ядрам,
+ * при prefers-reduced-motion и по замеру кадров (на старте и во время вращения колеса).
  */
 export const reducedMotion =
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
+const KEY = 'fw.lite';
+const SLOW_FPS = 45;
+
 function weakDevice(): boolean {
   const nav = navigator as Navigator & { deviceMemory?: number };
-  return (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 2;
+  // Telegram для Android дописывает класс устройства: «Telegram-Android/11.3 (…; SDK 30; LOW)».
+  if (/Telegram-Android\/[^)]*;\s*LOW\)/i.test(nav.userAgent)) return true;
+  // Android до 9 включительно — почти всегда старое железо.
+  const android = Number(/Android (\d+)/.exec(nav.userAgent)?.[1] ?? 99);
+  return android <= 9 || (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 3;
 }
 
 export function setLite(on: boolean) {
@@ -18,18 +28,38 @@ export function isLite() {
   return document.documentElement.classList.contains('lite');
 }
 
-/** Замер FPS в первые 2 секунды; если в среднем < 45 — включаем лёгкий режим. */
+/** Замер показал мало кадров: включаем лёгкий режим до закрытия приложения. */
+export function reportFps(frames: number, ms: number) {
+  if (isLite() || ms < 1000 || document.hidden || (frames * 1000) / ms >= SLOW_FPS) return;
+  setLite(true);
+  safeStorage.set(KEY, '1');
+}
+
+function measure(ms: number): Promise<void> {
+  return new Promise((done) => {
+    let frames = 0;
+    let start = 0;
+    const loop = (t: number) => {
+      if (!start) start = t;
+      else frames++;
+      // Свернули приложение — замер не считается.
+      if (document.hidden) return done();
+      if (t - start < ms) requestAnimationFrame(loop);
+      else {
+        reportFps(frames, t - start);
+        done();
+      }
+    };
+    requestAnimationFrame(loop);
+  });
+}
+
 export function initPerformanceMode() {
-  if (reducedMotion || weakDevice()) {
+  if (reducedMotion || weakDevice() || safeStorage.get(KEY)) {
     setLite(true);
     return;
   }
-  let frames = 0;
-  const start = performance.now();
-  const loop = (t: number) => {
-    frames++;
-    if (t - start < 2000) requestAnimationFrame(loop);
-    else if ((frames * 1000) / (t - start) < 45) setLite(true);
-  };
-  requestAnimationFrame(loop);
+  // Первая секунда уходит на загрузку, она не показательна.
+  setTimeout(() => void measure(2000), 1500);
+  setTimeout(() => void measure(2000), 12_000);
 }

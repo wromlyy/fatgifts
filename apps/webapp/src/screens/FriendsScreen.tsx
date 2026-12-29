@@ -1,3 +1,4 @@
+import { Sticker } from '../ui/Sticker';
 import { useState } from 'react';
 import { Check, Copy, ShareNetwork } from '@phosphor-icons/react';
 import { GlassButton, Skeleton } from '../ui/glass';
@@ -41,9 +42,9 @@ export function FriendsScreen() {
     <>
       <div className="pb-4 text-center">
         <div className="relative mx-auto h-[176px] max-w-[340px]" aria-hidden>
-          <img src="./prizes/rose.webp" alt="" className="sticker absolute left-[4%] top-[50px] w-[104px] -rotate-12" />
-          <img src="./prizes/heart.webp" alt="" className="sticker absolute right-[4%] top-[50px] w-[104px] rotate-12" />
-          <img src="./prizes/bear.webp" alt="" className="sticker-big absolute left-1/2 top-0 w-[164px] -translate-x-1/2" />
+          <Sticker src="./prizes/rose.webp" size={104} alt="" className="absolute left-[4%] top-[50px] w-[104px] -rotate-12" />
+          <Sticker src="./prizes/heart.webp" size={104} alt="" className="absolute right-[4%] top-[50px] w-[104px] rotate-12" />
+          <Sticker src="./prizes/bear.webp" size={164} kind="big" alt="" className="absolute left-1/2 top-0 w-[164px] -translate-x-1/2" />
         </div>
         <h1 className="fatter mt-3 text-[36px]">Зовите друзей</h1>
         <p className="mx-auto mt-2 max-w-[34ch] text-[16px] leading-snug">Друг получает прокрут после проверки, а вы — когда он впервые крутит колесо.</p>

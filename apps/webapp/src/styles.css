@@ -76,9 +76,9 @@ a { color: var(--link); }
 .fatter { font-family: var(--fat); font-weight: 900; letter-spacing: -0.035em; line-height: 1.05; }
 
 /* Фон вкладки: свет из центра и узор кольцами */
-.wall { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(max(110vw, 560px) 62% at 50% 26%, var(--a), var(--b) 52%, var(--c) 100%); }
-.wall::before { content: ''; position: absolute; inset: 0; background: var(--c); -webkit-mask: url('./assets/pattern-wall.svg') 50% calc(26vh - 600px) / 1200px 1200px no-repeat; mask: url('./assets/pattern-wall.svg') 50% calc(26vh - 600px) / 1200px 1200px no-repeat; }
-:root[data-season] .wall::before { -webkit-mask-image: var(--wall); mask-image: var(--wall); }
+/* Узор — обычная картинка, не mask: маска во весь экран пересчитывается на каждом кадре. */
+.wall { position: fixed; inset: 0; z-index: 0; will-change: transform; pointer-events: none; background: radial-gradient(max(110vw, 560px) 62% at 50% 26%, var(--a), var(--b) 52%, var(--c) 100%); }
+.wall::before { content: ''; position: absolute; inset: 0; opacity: 0.72; background: var(--wall, url('./assets/pattern-wall.svg')) 50% calc(26vh - 600px) / 1200px 1200px no-repeat; }
 
 /* Праздничная тема: частицы между фоном и карточками */
 .season { position: fixed; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
@@ -86,7 +86,9 @@ a { color: var(--link); }
 .season-up svg { animation-name: season-rise; }
 @keyframes season-fall { from { transform: translate3d(0, -8vh, 0) rotate(0); } to { transform: translate3d(var(--dx), 106vh, 0) rotate(300deg); } }
 @keyframes season-rise { from { transform: translate3d(0, 106vh, 0) rotate(-14deg); } 50% { transform: translate3d(var(--dx), 50vh, 0) rotate(14deg); } to { transform: translate3d(0, -8vh, 0) rotate(-14deg); } }
-:root.lite .season svg:nth-child(n + 8) { display: none; }
+:root.lite .season svg:nth-child(n + 6) { display: none; }
+:root.lite .wheel-lights { display: none; }
+:root.lite .season-garland::after, :root.lite .float { animation: none; }
 /* Пустые сектора — в цвет темы */
 :root[data-season]:not([data-premium]) .wheel { --miss1: var(--b); --miss2: var(--card2); }
 /* --season-top/bottom — место под гирлянду и сцену */
@@ -96,12 +98,12 @@ a { color: var(--link); }
 .season-garland::before, .season-garland::after { content: ''; position: absolute; inset: 0; background: var(--garland) center top / 400px 64px repeat-x; }
 .season-garland::after { background-image: var(--garland-glow); animation: season-glow 1.6s ease-in-out infinite alternate; }
 @keyframes season-glow { from { opacity: 0.15; } }
-.season-scene { position: fixed; left: 0; bottom: -20px; width: 100%; height: calc(var(--safe-bottom) + 150px); pointer-events: none; filter: drop-shadow(0 -6px 10px rgba(0, 0, 0, 0.14)); }
+.season-scene { position: fixed; left: 0; bottom: -20px; width: 100%; height: calc(var(--safe-bottom) + 150px); pointer-events: none; }
 :root[data-season] .tabbar::before { display: none; }
 .avatar-hat { position: absolute; width: 40px; left: 3px; top: -23px; overflow: visible; pointer-events: none; }
 .pointer-hat { position: absolute; width: 38px; left: 6px; top: -21px; overflow: visible; }
 :root[data-season='summer'] .avatar-hat { top: -10px; } :root[data-season='summer'] .pointer-hat { top: -8px; }
-.wheel-decor { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; overflow: visible; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.2)); }
+.wheel-decor { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; overflow: visible; pointer-events: none; }
 .wheel-hub { z-index: 3; }
 
 /* «Шапка»: снег, глазурь, листья на верхней кромке кнопок и карточек */
@@ -185,11 +187,16 @@ a { color: var(--link); }
 /* Слабые устройства: обводка остаётся (она статична), мягкие тени убираем. */
 :root.lite :is(.sticker, .sticker-big, .gift-img) { filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff); }
 
+/* Обводка уже впечатана в картинку (ui/Sticker.tsx) */
+.sticker.baked, .sticker-big.baked, .wheel-gift.baked, .gift-bd .gift-img.baked { filter: none !important; }
+/* Анимированный эмодзи с фильтром пересчитывался бы каждый кадр */
+:root.lite span.sticker-big { filter: none; }
+
 /* Сетка подарков */
 .gifts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .gcard { position: relative; display: flex; flex-direction: column; align-items: center; border-radius: 24px; padding: 12px 6px 10px; text-align: center; overflow: hidden; border: 0; width: 100%; color: #fff; background: radial-gradient(circle at 50% 36%, var(--x), var(--z) 85%); }
 button.gcard { cursor: pointer; }
-.gcard::before { content: ''; position: absolute; inset: 0; background: var(--z); opacity: 0.7; -webkit-mask: url('./assets/pattern-gift.svg') 50% -30px / 160px 160px no-repeat; mask: url('./assets/pattern-gift.svg') 50% -30px / 160px 160px no-repeat; }
+.gcard::before { content: ''; position: absolute; inset: 0; opacity: 0.45; background: url('./assets/pattern-gift.svg') 50% -30px / 160px 160px no-repeat; }
 .gcard > * { position: relative; }
 .gcard .gift-bd { background: none; overflow: visible; }
 .gcard .nm { display: block; width: 100%; font-size: 14px; font-weight: 700; line-height: 1.2; margin: 9px 0 6px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); overflow-wrap: anywhere; }
@@ -244,7 +251,7 @@ button.gcard { cursor: pointer; }
 
 /* Розыгрыши */
 .gw-media { position: relative; overflow: hidden; background: radial-gradient(circle at 50% 50%, var(--x, #ffb3d0), var(--z, #e8488b) 85%); }
-.gw-media::before { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.3); -webkit-mask: url('./assets/pattern-wall.svg') center / 900px 900px; mask: url('./assets/pattern-wall.svg') center / 900px 900px; }
+.gw-media::before { content: ''; position: absolute; inset: 0; opacity: 0.3; background: url('./assets/pattern-wall.svg') center / 900px 900px; }
 .gw-media > img, .gw-media > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .gw-badge { position: absolute; top: 12px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; font-size: 13px; font-weight: 700; background: #fff; color: #1d2547; }
 .framed { border-radius: 32px; overflow: hidden; box-shadow: 0 0 0 5px #fff, 0 14px 24px rgba(0, 0, 0, 0.25); }
