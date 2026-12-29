@@ -3,7 +3,7 @@ import { PaperPlaneTilt } from '@phosphor-icons/react';
 import type { SectorDto } from '@fw/shared';
 import { haptic } from '../lib/tg';
 import { reducedMotion } from '../lib/perf';
-import { tintOf } from '../ui/common';
+import { backdropOf } from '../ui/common';
 import { jitterFromId, sectorAt, spinAngle, targetRotation, TURNS, windupAngle, WINDUP_MS } from './timeline';
 
 export interface WheelHandle {
@@ -13,7 +13,7 @@ export interface WheelHandle {
 
 const SIZE = 400;
 const C = SIZE / 2;
-const R = 182;
+const R = 200;
 
 const polar = (deg: number, r: number) => {
   const a = ((deg - 90) * Math.PI) / 180;
@@ -27,15 +27,13 @@ function wedge(start: number, end: number, r: number) {
   return `M${C} ${C} L${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
 }
 
-const TONES = ['#202023', '#18181b'];
-const RARE = new Set(['gem', 'ring', 'cup', 'nft']);
 /** Кепка рисуется картинкой премиум-эмодзи; при ошибке загрузки — запасной значок. */
 const FALLBACK_CAP = './prizes/cap.svg';
 
 /**
- * Колесо в стиле Telegram: обод — кольцо историй (крутится во время прокрута),
- * центр — самолётик, он же кнопка. Производительность прежняя: вращается HTML-слой
- * через transform, подсветка и «тик» меняются только при смене сектора.
+ * Колесо: надутый обод, сектор — фон своего подарка, подарок — стикер, центр — самолётик,
+ * он же кнопка. Вращается HTML-слой через transform; картинки лежат отдельным слоем поверх SVG,
+ * поэтому подсветка сектора не перерисовывает их тени.
  */
 const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void; hubLabel?: string; hubDisabled?: boolean; premium?: boolean }>(function Wheel({ sectors, onHub, hubLabel = 'Крутить', hubDisabled, premium }, ref) {
   const root = useRef<HTMLDivElement>(null);
@@ -159,72 +157,81 @@ const WheelImpl = forwardRef<WheelHandle, { sectors: SectorDto[]; onHub?(): void
   }));
 
   const label = `Колесо: ${sectors.map((s) => s.label).join(', ')}`;
-  const big = sectors.length <= 12;
+  // Чем больше секторов, тем мельче подарок — чтобы стикер не вылезал из клина.
+  const size = sectors.length <= 10 ? 18 : sectors.length <= 14 ? 15.5 : 13;
+  const at = (i: number) => {
+    const mid = (geo.starts[i] + geo.ends[i]) / 2;
+    const [x, y] = polar(mid, R * 0.69);
+    return { mid, x, y };
+  };
 
   return (
-    <div ref={root} className="relative mx-auto aspect-square w-full max-w-[340px]">
-      <div className="wheel-halo" aria-hidden />
-      <div className={`wheel-ring${premium ? ' wheel-ring-premium' : ''}`} aria-hidden />
-      <div className="absolute inset-[8px] rounded-full bg-[#0b0b0c]" aria-hidden />
-      <div ref={rotor} role="img" aria-label={label} className="absolute inset-[14px]" style={{ transform: 'rotate(0deg)', willChange: 'transform', backfaceVisibility: 'hidden' }}>
-        <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-full w-full overflow-visible" aria-hidden>
+    <div ref={root} className={`wheel ${premium ? 'wheel-premium' : ''} relative mx-auto aspect-square w-full max-w-[372px]`}>
+      <div className="wheel-rim" aria-hidden />
+      <div ref={rotor} role="img" aria-label={label} className="absolute inset-[20px]" style={{ transform: 'rotate(0deg)', willChange: 'transform', backfaceVisibility: 'hidden' }}>
+        <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="absolute inset-0 h-full w-full" aria-hidden>
+          <defs>
+            {sectors.map((s, i) => {
+              const { x, y } = at(i);
+              const [light, dark] = s.prize.type === 'EMPTY' ? ['var(--miss1)', 'var(--miss2)'] : backdropOf(s.prize.slug);
+              return (
+                <radialGradient key={s.id} id={`sec-${s.id}`} gradientUnits="userSpaceOnUse" cx={x} cy={y} r={R * 0.56}>
+                  <stop offset="0" style={{ stopColor: light }} />
+                  <stop offset="1" style={{ stopColor: dark }} />
+                </radialGradient>
+              );
+            })}
+          </defs>
           {sectors.map((s, i) => {
-            const start = geo.starts[i];
-            const end = geo.ends[i];
-            const mid = (start + end) / 2;
-            const [ix, iy] = polar(mid, R * 0.68);
-            const empty = s.prize.type === 'EMPTY';
-            const size = big ? 62 : 52;
+            const { mid, x, y } = at(i);
+            const path = wedge(geo.starts[i], geo.ends[i], R);
             return (
               <g key={s.id}>
-                <path d={wedge(start, end, R)} fill={TONES[i % 2]} />
-                {RARE.has(s.prize.slug) && <path d={wedge(start, end, R)} fill="rgba(51,144,236,0.2)" />}
-                <path ref={(el) => (highlights.current[i] = el)} d={wedge(start, end, R)} fill="rgba(90,200,250,0.18)" style={{ opacity: 0, transition: 'opacity 140ms linear' }} />
-                {empty ? (
-                  <g transform={`rotate(${mid} ${ix} ${iy})`}>
-                    <rect x={ix - 26} y={iy - 13} width={52} height={26} rx={13} fill="#2c2c2e" />
-                    <text x={ix} y={iy + 5} textAnchor="middle" fill="#98989f" fontSize={14} fontWeight={600} fontFamily="-apple-system, Roboto, sans-serif">
-                      мимо
-                    </text>
-                  </g>
-                ) : (
-                  <>
-                    <circle cx={ix} cy={iy} r={size * 0.56} fill={`rgba(${tintOf(s.prize.slug)},0.22)`} />
-                    <image
-                      href={s.prize.imageUrl}
-                      x={ix - size / 2}
-                      y={iy - size / 2}
-                      width={size}
-                      height={size}
-                      transform={`rotate(${mid} ${ix} ${iy})`}
-                      preserveAspectRatio="xMidYMid meet"
-                      onError={(e) => {
-                        if (s.prize.type === 'CAPS') e.currentTarget.setAttribute('href', FALLBACK_CAP);
-                      }}
-                    />
-                  </>
+                <path d={path} fill={`url(#sec-${s.id})`} />
+                <path ref={(el) => (highlights.current[i] = el)} d={path} fill="#fff" fillOpacity={0.28} style={{ opacity: 0, transition: 'opacity 140ms linear' }} />
+                {s.prize.type === 'EMPTY' && (
+                  <text x={x} y={y + 6} textAnchor="middle" transform={`rotate(${mid} ${x} ${y})`} fontSize={sectors.length <= 14 ? 18 : 15} fontWeight={800} style={{ fill: 'var(--soft)', fontFamily: 'var(--fat)' }}>
+                    Мимо
+                  </text>
                 )}
               </g>
             );
           })}
           {geo.starts.map((a, i) => {
-            const [x0, y0] = polar(a, 62);
             const [x, y] = polar(a, R);
-            return <line key={i} x1={x0} y1={y0} x2={x} y2={y} stroke="#000" strokeOpacity={0.55} strokeWidth={2} />;
+            return <line key={i} x1={C} y1={C} x2={x} y2={y} stroke="#fff" strokeWidth={4} />;
           })}
-          <circle cx={C} cy={C} r={64} fill="#0e0e10" />
         </svg>
+        <div className="absolute inset-0" style={{ willChange: 'transform' }} aria-hidden>
+          {sectors.map((s, i) => {
+            if (s.prize.type === 'EMPTY') return null;
+            const { mid, x, y } = at(i);
+            return (
+              <img
+                key={s.id}
+                src={s.prize.imageUrl}
+                alt=""
+                draggable={false}
+                className="wheel-gift"
+                style={{ width: `${size}%`, height: `${size}%`, left: `${(x / SIZE) * 100}%`, top: `${(y / SIZE) * 100}%`, transform: `translate(-50%, -50%) rotate(${mid}deg)` }}
+                onError={(e) => {
+                  if (s.prize.type === 'CAPS' && !e.currentTarget.src.endsWith('cap.svg')) e.currentTarget.src = FALLBACK_CAP;
+                }}
+              />
+            );
+          })}
+        </div>
       </div>
 
       <button type="button" className="wheel-hub" onClick={onHub} disabled={hubDisabled} aria-label={hubLabel}>
-        <PaperPlaneTilt size={30} weight="fill" aria-hidden />
+        <PaperPlaneTilt size={32} weight="fill" aria-hidden />
         <span>{hubLabel}</span>
       </button>
 
-      <div ref={pointer} className="pointer-events-none absolute left-1/2 top-[-6px] z-[4] h-[11%] w-[8%]" style={{ transform: 'translateX(-50%)', transformOrigin: '50% 25%', willChange: 'transform', filter: 'drop-shadow(0 3px 6px rgba(0,0,0,.6))' }}>
-        <svg viewBox="0 0 30 38" className="h-full w-full" aria-hidden>
-          <path d="M15 37 3.6 17.4A12.5 12.5 0 1 1 26.4 17.4z" fill="#fff" />
-          <circle cx={15} cy={12.5} r={6} fill="#3390EC" />
+      <div ref={pointer} className="pointer-events-none absolute left-1/2 top-[-16px] z-[4] w-[50px]" style={{ transform: 'translateX(-50%)', transformOrigin: '50% 35%', willChange: 'transform', filter: 'drop-shadow(0 5px 4px rgba(0,0,0,.35))' }}>
+        <svg viewBox="0 0 54 62" className="block w-full" aria-hidden>
+          <path d="M27 57C22 46 6 38 6 23a21 19 0 0 1 42 0C48 38 32 46 27 57Z" fill="#FFD021" stroke="#fff" strokeWidth={5} strokeLinejoin="round" />
+          <circle cx={27} cy={23} r={7.5} fill="#fff" />
         </svg>
       </div>
     </div>

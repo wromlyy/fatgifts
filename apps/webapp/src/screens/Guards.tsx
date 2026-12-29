@@ -117,7 +117,7 @@ function CaptchaBody({ reason, onDone }: { reason: string; onDone(): void }) {
     loadTurnstile()
       .then(() => {
         if (cancelled || !tsRef.current || !window.turnstile) return;
-        window.turnstile.render(tsRef.current, { sitekey: ch.turnstileSiteKey!, theme: 'dark', callback: (t) => void verify(t), 'error-callback': () => void load(true) });
+        window.turnstile.render(tsRef.current, { sitekey: ch.turnstileSiteKey!, theme: 'light', callback: (t) => void verify(t), 'error-callback': () => void load(true) });
       })
       .catch(() => !cancelled && void load(true));
     return () => {
@@ -148,7 +148,7 @@ function CaptchaBody({ reason, onDone }: { reason: string; onDone(): void }) {
 
       {(ch.kind === 'IMAGE_TEXT' || ch.kind === 'MATH') && (
         <form onSubmit={submit} noValidate>
-          {ch.image && <img src={svgSrc(ch.image)} alt="Картинка с проверочным кодом" width={220} height={80} className="mb-3 w-full rounded-[12px] bg-[#2c2c2e]" />}
+          {ch.image && <img src={svgSrc(ch.image)} alt="Картинка с проверочным кодом" width={220} height={80} className="mb-3 w-full rounded-[18px] bg-[var(--section)]" />}
           <label htmlFor={id} className="mb-1.5 block text-[14px] font-semibold">
             {ch.kind === 'MATH' ? 'Ответ' : 'Символы с картинки'}
           </label>
@@ -172,7 +172,7 @@ function CaptchaBody({ reason, onDone }: { reason: string; onDone(): void }) {
       {ch.kind === 'PICK_OBJECT' && ch.options && (
         <div role="group" aria-label={ch.question} className="grid grid-cols-3 gap-2">
           {ch.options.map((o, i) => (
-            <button key={o.id} type="button" disabled={busy} onClick={() => verify(o.id)} aria-label={`Вариант ${i + 1}`} className="aspect-square overflow-hidden rounded-[12px] bg-[#2c2c2e] p-1.5">
+            <button key={o.id} type="button" disabled={busy} onClick={() => verify(o.id)} aria-label={`Вариант ${i + 1}`} className="aspect-square overflow-hidden rounded-[18px] bg-[var(--section)] p-1.5">
               <img src={svgSrc(o.image)} alt="" className="h-full w-full" />
             </button>
           ))}
@@ -181,7 +181,7 @@ function CaptchaBody({ reason, onDone }: { reason: string; onDone(): void }) {
 
       {ch.kind === 'BUTTON_ORDER' && ch.buttons && (
         <>
-          {ch.image && <img src={svgSrc(ch.image)} alt="Картинка с порядком цифр" width={200} height={70} className="mb-3 w-full rounded-[12px] bg-[#2c2c2e]" />}
+          {ch.image && <img src={svgSrc(ch.image)} alt="Картинка с порядком цифр" width={200} height={70} className="mb-3 w-full rounded-[18px] bg-[var(--section)]" />}
           <div className="grid grid-cols-4 gap-2">
             {ch.buttons.map((b) => {
               const pos = order.indexOf(b.id);
@@ -197,7 +197,7 @@ function CaptchaBody({ reason, onDone }: { reason: string; onDone(): void }) {
                     setOrder(next);
                     if (next.length === ch.buttons!.length) void verify(next.join(','));
                   }}
-                  className={cx('min-h-[56px] rounded-[12px] bg-[#2c2c2e] text-xl font-bold', pos >= 0 && 'opacity-50')}
+                  className={cx('min-h-[56px] rounded-[18px] bg-[var(--section)] text-xl font-bold', pos >= 0 && 'opacity-50')}
                 >
                   {b.label}
                 </button>
@@ -230,7 +230,7 @@ function Cooldown({ until, onEnd }: { until: number; onEnd(): void }) {
   return (
     <div className="text-center">
       <p className="text-muted">Слишком много неудачных попыток. Следующая проверка через</p>
-      <p className="mt-2 text-3xl font-bold tabular text-[var(--link)]">{countdown(until - now)}</p>
+      <p className="fatter mt-2 text-3xl tabular text-[var(--link)]">{countdown(until - now)}</p>
     </div>
   );
 }
@@ -278,13 +278,13 @@ export function ChannelGateSheet() {
           </p>
           <ul className="grid gap-2.5">
             {data.channels.map((c) => (
-              <li key={c.id} className="flex items-center gap-3 rounded-[12px] bg-[#2c2c2e] px-4 py-3">
+              <li key={c.id} className="flex items-center gap-3 rounded-[18px] bg-[var(--section)] px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{c.title}</p>
                   {(c.rewardCoins > 0 || c.rewardSpins > 0) && <p className="text-[13px] text-[var(--star-text)]">Награда: {[c.rewardCoins && `${c.rewardCoins} зв.`, c.rewardSpins && `${c.rewardSpins} прокр.`].filter(Boolean).join(' + ')}</p>}
                 </div>
                 {c.isMember ? (
-                  <CheckCircle size={28} weight="fill" className="text-[#34c759]" aria-label="Подписка оформлена" />
+                  <CheckCircle size={28} weight="fill" className="text-[#2fbf62]" aria-label="Подписка оформлена" />
                 ) : (
                   c.link && (
                     <GlassButton size="sm" variant="tint" onClick={() => openTgLink(c.link!)}>
@@ -298,7 +298,7 @@ export function ChannelGateSheet() {
           <p className="mt-3 min-h-[20px] text-[13px] text-muted" aria-live="polite">
             {msg}
           </p>
-          <GlassButton className="mt-1 w-full" onClick={check} disabled={busy}>
+          <GlassButton variant="gold" className="mt-1 w-full" onClick={check} disabled={busy}>
             {busy ? 'Проверяем…' : 'Проверить'}
           </GlassButton>
         </>

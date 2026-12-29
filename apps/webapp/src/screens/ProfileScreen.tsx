@@ -28,15 +28,15 @@ export function ProfileScreen() {
 
   return (
     <>
-      <button type="button" onClick={() => setTab('wheel')} className="mb-2 flex min-h-[44px] items-center gap-1 text-[17px] text-[var(--link)]">
+      <button type="button" onClick={() => setTab('wheel')} className="mb-2 flex min-h-[44px] items-center gap-1 text-[17px] font-semibold text-[var(--link)]">
         <ArrowLeft size={20} aria-hidden />Колесо
       </button>
       <div className="flex flex-col items-center pb-4 text-center">
-        <span className="rounded-full" style={{ boxShadow: '0 0 0 3px #000, 0 0 0 5px #3390EC' }}>
-          <Avatar name={name} photo={p.me.photoUrl} id={p.me.telegramId} size={96} />
+        <span className="rounded-full" style={{ boxShadow: '0 0 0 7px #fff, 0 18px 26px rgba(0,0,0,.3)' }}>
+          <Avatar name={name} photo={p.me.photoUrl} id={p.me.telegramId} size={120} />
         </span>
-        <h1 className="mt-3 text-[24px] font-bold">{name}</h1>
-        <p className="text-[15px] text-muted">{p.me.username ? `@${p.me.username} · ` : ''}с нами с {dateRu(p.me.createdAt)}</p>
+        <h1 className="fatter mt-6 text-[34px]">{name}</h1>
+        <p className="mt-1 text-[16px] text-muted">{p.me.username ? `@${p.me.username}, ` : ''}с нами с {dateRu(p.me.createdAt)}</p>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
@@ -48,25 +48,25 @@ export function ProfileScreen() {
         <Stat label="Stars" value={p.me.starsSpent} />
       </div>
 
-      <div className="section mt-5">
+      <div className="section mt-3">
         <button type="button" className="cell w-full text-left" onClick={() => setTab('inventory')}>
-          <span className="sq sq-green" aria-hidden><Gift size={18} weight="bold" /></span>
+          <span className="sq" aria-hidden><Gift size={25} weight="fill" /></span>
           <span className="t">Магазин подарков за звёзды</span>
           <CaretRight size={16} className="text-muted" aria-hidden />
         </button>
         <button type="button" className="cell w-full text-left" onClick={() => setRulesOpen(true)}>
-          <span className="sq sq-cyan" aria-hidden><Info size={18} weight="bold" /></span>
+          <span className="sq" aria-hidden><Info size={25} weight="fill" /></span>
           <span className="t">Правила</span>
           <CaretRight size={16} className="text-muted" aria-hidden />
         </button>
         <button type="button" className="cell w-full text-left" onClick={() => setSupportOpen(true)}>
-          <span className="sq sq-blue" aria-hidden><ChatCircleText size={18} weight="bold" /></span>
+          <span className="sq" aria-hidden><ChatCircleText size={25} weight="fill" /></span>
           <span className="t">Написать в поддержку</span>
           <CaretRight size={16} className="text-muted" aria-hidden />
         </button>
         {p.me.isAdmin && (
           <button type="button" className="cell w-full text-left" onClick={() => window.location.assign('./admin/')}>
-            <span className="sq sq-green" aria-hidden><ShieldCheck size={18} weight="bold" /></span>
+            <span className="sq" aria-hidden><ShieldCheck size={25} weight="fill" /></span>
             <span className="t">Админ-панель</span>
             <CaretRight size={16} className="text-muted" aria-hidden />
           </button>
@@ -111,7 +111,7 @@ function SupportSheet({ open, onClose }: { open: boolean; onClose(): void }) {
 
   return (
     <GlassSheet open={open} onClose={onClose} title="Поддержка">
-      <div aria-live="polite">{sent && <p className="section px-4 py-3 text-[#5fdc7e]">Обращение отправлено. Ответ придёт сообщением от бота.</p>}</div>
+      <div aria-live="polite">{sent && <p className="section px-4 py-3 text-success">Обращение отправлено. Ответ придёт сообщением от бота.</p>}</div>
       {!sent && (
         <form onSubmit={submit} noValidate className="grid gap-3 pb-2">
           <div>

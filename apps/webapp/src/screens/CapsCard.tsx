@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { CollectibleDto, MeDto, PrizeDto } from '@fw/shared';
-import { GlassButton } from '../ui/glass';
+import { GlassButton, cx } from '../ui/glass';
 import { PrizeImage } from '../ui/common';
 import { setMe } from '../hooks';
 import { post, randomKey } from '../lib/api';
@@ -39,27 +39,27 @@ export function CapsCard({ me, c }: { me: MeDto; c?: CollectibleDto }) {
   };
 
   return (
-    <div className="section mt-2 p-3.5" style={ready ? { background: 'radial-gradient(circle at 0% 0%, rgba(51,144,236,0.28), transparent 65%), #1c1c1e' } : undefined}>
+    <div className={cx('section mt-2.5 p-3.5', ready && 'paper')}>
       <div className="flex items-center gap-3">
-        {reward && <PrizeImage prize={reward} size={52} />}
+        {reward && <PrizeImage prize={reward} size={66} />}
         <div className="min-w-0 flex-1">
-          <div className="text-[16px] font-semibold">
-            {ready ? `Подарок «${reward?.name}» ваш — заберите его!` : `${col.name}: ${target} шт. = подарок «${reward?.name ?? '…'}»`}
+          <div className="fatter text-[18px]">
+            {ready ? `Подарок «${reward?.name}» ваш — заберите его!` : `${col.name}: ${target} = ${reward?.name ?? '…'}`}
           </div>
-          <div className="text-[13px] text-muted">
-            Собрано {count} из {target} · выпадают на колесе
+          <div className="mt-1 text-[13px] text-muted">
+            Собрано {count} из {target}. Выпадают на колесе
           </div>
         </div>
       </div>
       <div className="mt-3 flex items-center gap-1.5" role="img" aria-label={`Собрано ${shown} из ${target}`}>
         {Array.from({ length: Math.min(target, 10) }, (_, i) => (
-          <span key={i} className="grid h-9 flex-1 place-items-center rounded-[10px]" style={{ background: i < shown ? 'rgba(51,144,236,0.22)' : '#2c2c2e', maxWidth: 64 }}>
+          <span key={i} className="grid h-[54px] min-w-0 flex-1 place-items-center rounded-[18px]" style={{ background: i < shown ? '#fff' : 'var(--section-2)', boxShadow: i < shown ? 'inset 0 -4px 0 #c4d3f5' : undefined, maxWidth: 90 }}>
             <img
               src={iconUrl}
               alt=""
-              width={24}
-              height={24}
-              className="h-6 w-6 object-contain"
+              width={38}
+              height={38}
+              className="h-auto max-h-[38px] w-[72%] max-w-[38px] object-contain"
               style={{ opacity: i < shown ? 1 : 0.25, filter: i < shown ? undefined : 'grayscale(1)' }}
               onError={(e) => {
                 if (!e.currentTarget.src.endsWith('cap.svg')) e.currentTarget.src = './prizes/cap.svg';

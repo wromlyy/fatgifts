@@ -1,5 +1,5 @@
 .road { font-variant-numeric:tabular-nums }
-.road-stage { position:relative; border-radius:16px; overflow:hidden; background:#272c4a }
+.road-stage { position:relative; margin:5px; border-radius:32px; overflow:hidden; background:#272c4a; box-shadow:0 0 0 5px #fff,0 14px 24px #00000040 }
 .road-board { display:block; width:100%; user-select:none }
 .road-camera { transition:transform .45s cubic-bezier(.3,.8,.3,1) }
 .road-hero { transition:transform .36s cubic-bezier(.4,.1,.4,1) }
@@ -7,28 +7,28 @@
 .road-line { display:flex; align-items:center; min-height:44px; margin:-10px 0 4px; font-size:14px; color:var(--hint) }
 .road-line span { margin-right:auto }
 .road-line button { width:44px; height:44px; display:grid; place-items:center }
-.road-note { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); max-width:94%; padding:9px 16px; border-radius:14px; background:#10131fF2; font-size:16px; font-weight:700; white-space:nowrap; animation:road-note .25s 1.05s both }
-.road-note.won { color:#5fdc7e; animation-delay:.1s }
-.road-note.lost { color:var(--c-danger) }
+.road-note { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); max-width:94%; padding:9px 16px; border-radius:20px; background:#fff; font-family:var(--fat); font-size:16px; font-weight:800; letter-spacing:-.03em; white-space:nowrap; animation:road-note .25s 1.05s both }
+.road-note.won { color:#0f7a3d; animation-delay:.1s }
+.road-note.lost { color:#c62828 }
 .road-levels { margin-top:10px }
 .road .seg-ctl button { min-width:0; font-size:13px }
 .road .seg-ctl button:disabled { opacity:.45 }
-.road-bet { display:grid; grid-template-columns:1fr repeat(4,auto); gap:6px; align-items:center; margin-top:8px; padding:4px 4px 4px 14px; border-radius:14px; background:var(--section) }
+.road-bet { display:grid; grid-template-columns:1fr repeat(4,auto); gap:6px; align-items:center; margin-top:8px; padding:5px 5px 5px 16px; border-radius:20px; background:var(--section) }
 .road-bet label { display:flex; align-items:center; gap:8px; min-width:0 }
-.road-bet input { width:100%; min-width:0; font-size:20px; font-weight:700; background:none; outline:none }
-.road-bet button { min-width:48px; min-height:44px; padding:0 10px; border-radius:11px; display:grid; place-items:center; background:var(--section-2); font-size:14px; font-weight:600 }
+.road-bet input { width:100%; min-width:0; font-family:var(--fat); font-size:21px; font-weight:800; background:none; outline:none }
+.road-bet button { min-width:44px; min-height:44px; padding:0 9px; border-radius:15px; display:grid; place-items:center; background:var(--section-2); font-family:var(--fat); font-size:14px; font-weight:800 }
 .road-bet button:disabled, .road-bet input:disabled { opacity:.45 }
-.road .road-swap { color:var(--link); background:var(--btn-tint) }
+.road .road-swap { color:var(--card); background:#fff }
 .road-gifts { display:flex; align-items:center; gap:6px; margin-top:8px; overflow-x:auto; font-size:13px; color:var(--hint) }
-.road-gifts button { flex:none; min-width:66px; height:66px; padding:4px 6px; display:grid; justify-items:center; align-content:center; gap:1px; border-radius:14px; background:var(--section); border:2px solid transparent; font-size:13px; font-weight:600; color:var(--star-text) }
-.road-gifts button[aria-pressed=true] { background:#153766; border-color:var(--link) }
+.road-gifts button { flex:none; min-width:66px; height:66px; padding:4px 6px; display:grid; justify-items:center; align-content:center; gap:1px; border-radius:20px; background:var(--section); border:0; font-size:13px; font-weight:700 }
+.road-gifts button[aria-pressed=true] { background:#fff; color:var(--card) }
 .road-actions.active { grid-template-columns:1.3fr 1fr }
 .road-actions.active .btn { padding:0 6px; font-size:16px }
 .road-prize { display:inline-flex; white-space:nowrap; align-items:center; gap:4px; min-height:26px }
 .road-actions { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:8px; margin-top:8px }
-.road-actions .btn { min-height:54px; font-size:17px; line-height:1.15; flex-direction:column; gap:0 }
-.road-actions small { font-size:12px; font-weight:500; opacity:.8 }
-.road-cash { background:#ffc93c; color:#241a00 }
+.road-actions .btn { min-height:62px; font-size:18px; line-height:1.15; flex-direction:column; gap:0 }
+.road-actions small { font-family:var(--font-text); font-size:12px; font-weight:600; letter-spacing:0; opacity:.8 }
+.road-cash { background:linear-gradient(#fff,#eef2fb); color:#1d2547; box-shadow:inset 0 -5px 0 #c4cde2 }
 .road-row { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid var(--sep); font-size:15px }
 .road-row:last-child { border:0 }
 .road-modal { max-height:78svh; overflow-y:auto !important }
@@ -81,31 +81,32 @@
 @keyframes rh-brow { 0%,55%,85%,100% { transform:none } 62%,78% { transform:translateY(-8px) } }
 
 /* Лобби «Игры» */
-.games { display:grid; gap:12px }
-.game-card { position:relative; display:block; width:100%; height:176px; padding:0; border:0; border-radius:16px; overflow:hidden; text-align:left; color:#fff; cursor:pointer }
-.game-card > svg { position:absolute; inset:0; width:100%; height:100% }
-.game-card .info { position:absolute; left:16px; top:14px; bottom:14px; width:46%; display:flex; flex-direction:column; align-items:flex-start }
-.game-card h2 { margin:0; font-size:24px; font-weight:700; line-height:1.1; letter-spacing:-.01em }
-.game-card p { margin:6px 0 0; font-size:14px; line-height:1.3; color:#dbe4f5 }
-.game-card .go { margin-top:auto; display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0 16px; border-radius:12px; background:#fff; color:#10131f; font-size:15px; font-weight:700 }
+.games { display:grid; gap:20px; padding:5px }
+.game-card { display:block; width:100%; padding:0; border:0; text-align:left; cursor:pointer }
+.game-card .art { display:block; height:clamp(150px,27svh,230px); overflow:hidden }
+.game-card .art > svg { display:block; width:100%; height:100% }
+.game-card .info { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 12px 13px 18px }
+.game-card h2 { margin:0; font-family:var(--fat); font-size:25px; font-weight:900; line-height:1.05; letter-spacing:-.035em }
+.game-card p { margin:3px 0 0; font-size:14px; line-height:1.3; color:var(--hint) }
+.game-card .btn { min-height:48px; padding:0 18px 3px 14px; font-size:17px }
 
 /* ПК: поле слева, управление справа */
 @media (min-width:900px) {
   .main-wide:has(.arena) { max-width:min(94vw, calc(var(--stage)*1.2 + 432px)) !important }
   /* Поле занимает всю высоту окна, ширина страницы подстраивается под него */
   .main-wide { --stage:calc(100svh - 230px); max-width:min(94vw, calc(var(--stage)*1.612 + 432px)) !important }
-  .games { grid-template-columns:1fr 1fr; gap:16px }
-  .game-card { height:auto; aspect-ratio:2/1; max-height:56svh; transition:transform .2s, filter .2s }
-  .game-card:hover { transform:translateY(-3px); filter:brightness(1.08) }
-  .game-card .info { left:24px; top:22px; bottom:22px }
+  .games { grid-template-columns:1fr 1fr; gap:26px }
+  .game-card { transition:transform .2s }
+  .game-card:hover { transform:translateY(-3px) }
+  .game-card .art { height:min(44svh,360px) }
+  .game-card .info { padding:18px 18px 19px 24px }
   .game-card h2 { font-size:32px }
   .game-card p { font-size:16px }
-  .game-card .go { min-height:46px; padding:0 20px; font-size:16px }
 
   .road-layout { display:grid; grid-template-columns:minmax(0,1fr) 380px; grid-template-rows:auto 1fr; column-gap:20px }
   .road-stage { grid-area:1/1/3/2; align-self:start }
   .road-line { margin:0; font-size:16px }
-  .road-panel { display:flex; flex-direction:column; gap:14px; padding:16px; margin-top:8px; align-self:start; border-radius:16px; background:#131316 }
+  .road-panel { display:flex; flex-direction:column; gap:14px; padding:16px; margin-top:8px; align-self:start; border-radius:28px; background:var(--card2) }
   .road-panel > * { margin-top:0 }
   .road .road-levels { grid-auto-flow:row; grid-template-columns:1fr 1fr }
   .road .seg-ctl button { font-size:15px }
@@ -125,9 +126,10 @@
   .arena > header { grid-column:1/-1 }
   .arena > .arena-stage { grid-area:2/1/-1/2; align-self:start }
 }
+@media (max-width:359px) { .road-bet { gap:4px; padding-left:12px } .road-bet button { min-width:38px; padding:0 6px } }
 :root.lite .road-car { display:none }
 :root.lite :is(.road-pulse, [class^='rh-']) { animation:none }
-@media (max-height:740px) and (max-width:899px) { .road-stage { max-width:35svh; margin:auto } }
+@media (max-height:740px) and (max-width:899px) { .road-stage { max-width:35svh; margin:5px auto } }
 @media (prefers-reduced-motion:reduce) {
   .road-car, .road-stop { display:none }
   .road-camera, .road-hero { transition:none }

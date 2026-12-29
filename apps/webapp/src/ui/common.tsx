@@ -1,22 +1,31 @@
+import type { CSSProperties } from 'react';
 import type { PrizeDto } from '@fw/shared';
-import { Plus } from '@phosphor-icons/react';
+import { Flame, Gift, Plus } from '@phosphor-icons/react';
 import { CountUp } from './motion';
 import { demoMode } from '../lib/api';
 import { cx } from './glass';
 import { useApp } from '../store';
 
-/** Мягкий цветной фон под подарком (как у подарков Telegram). */
-const TINT: Record<string, string> = {
-  heart: '255,95,162', bear: '176,113,63', gift: '51,144,236', rose: '224,32,63', cake: '255,127,170', bouquet: '255,140,160',
-  rocket: '90,200,250', champagne: '255,201,60', cup: '245,180,0', ring: '63,168,255', gem: '63,168,255', coins: '255,201,60', nft: '245,180,0', caps: '51,144,236',
+/** Фон подарка, как у коллекционных подарков Telegram: светлый центр и тёмный край. */
+const BACKDROP: Record<string, [string, string]> = {
+  bear: ['#e0a363', '#8f521f'], rose: ['#ff7b86', '#b3122f'], rocket: ['#6bb7ff', '#1a55c8'], ring: ['#7fe3ea', '#0f7f97'], heart: ['#ff94cf', '#c02283'],
+  gift: ['#ffc55c', '#c96206'], cake: ['#ffb0b8', '#c9405c'], bouquet: ['#c98cff', '#6a2bc4'], champagne: ['#9adf72', '#2f8a3a'], cup: ['#ffd75e', '#a86800'],
+  gem: ['#7ccfff', '#1868cf'], angel: ['#ffe19a', '#b87a14'], nft_flamingo: ['#ffa3c4', '#d63d7f'], caps: ['#8fa6ff', '#3a45c9'], coins: ['#ffd75e', '#c97a00'], nft: ['#c98cff', '#6a2bc4'],
 };
-export const tintOf = (slug?: string) => TINT[slug ?? ''] ?? '120,120,128';
+const OTHER: [string, string][] = [['#c98cff', '#6a2bc4'], ['#7ccfff', '#1868cf'], ['#ff94cf', '#c02283'], ['#9adf72', '#2f8a3a'], ['#7fe3ea', '#0f7f97'], ['#ffc55c', '#c96206']];
+/** Свои подарки из админки получают цвет по slug — всегда один и тот же. */
+export const backdropOf = (slug = ''): [string, string] => BACKDROP[slug] ?? OTHER[[...slug].reduce((a, c) => a + c.charCodeAt(0), 0) % OTHER.length];
+export const backdropVars = (slug?: string) => {
+  const [x, z] = backdropOf(slug);
+  return { '--x': x, '--z': z } as CSSProperties;
+};
 
-/** Картинка подарка на цветной подложке. */
+/** Подарок-стикер на цветном фоне; крупный (от 90 px) — без фона. */
 export function PrizeImage({ prize, size = 64, glow, className }: { prize: Pick<PrizeDto, 'imageUrl' | 'name' | 'type'> & { slug?: string }; size?: number; glow?: boolean; className?: string }) {
-  const img = Math.round(size * (glow ? 0.86 : 0.78));
+  const big = size > 90;
+  const img = Math.round(size * (glow || big ? 0.86 : 0.76));
   return (
-    <div className={cx('gift-bd shrink-0', className)} style={{ width: size, height: size, ['--tint' as string]: tintOf(prize.slug), borderRadius: size > 90 ? '50%' : 12 }}>
+    <div className={cx('gift-bd shrink-0', big && 'gift-bd-big', className)} style={{ width: size, height: size, ...backdropVars(prize.slug) }}>
       <img
         src={prize.imageUrl}
         alt={prize.name}
@@ -48,33 +57,28 @@ export function PrizeImage({ prize, size = 64, glow, className }: { prize: Pick<
 /** Значок Telegram Stars / внутренних звёзд. */
 export function StarIcon({ size = 18, className }: { size?: number; className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} className={className} aria-hidden style={{ flex: 'none' }}>
+    <svg viewBox="0 0 24 24" width={size} height={size} className={cx('ico-star', className)} aria-hidden style={{ flex: 'none' }}>
       <defs>
         <linearGradient id="tgstar" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#FFE68A" />
+          <stop offset="0" stopColor="#FFE45C" />
           <stop offset=".5" stopColor="#FFC23C" />
-          <stop offset="1" stopColor="#F08F00" />
+          <stop offset="1" stopColor="#FFB000" />
         </linearGradient>
       </defs>
-      <path d="M12 2.6l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z" fill="url(#tgstar)" stroke="url(#tgstar)" strokeWidth={1.6} strokeLinejoin="round" />
+      <path d="M12 2.6l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z" fill="url(#tgstar)" stroke="#D98200" strokeWidth={1.4} strokeLinejoin="round" />
     </svg>
   );
 }
 
 /** Значок прокрута колеса (бонусные/купленные спины). */
-export function SpinIcon({ size = 18, className }: { size?: number; className?: string }) {
+export function SpinIcon({ size = 18, className, gold }: { size?: number; className?: string; gold?: boolean }) {
+  // На цветном фоне иконка берёт цвет текста; золотая — премиум-крутки.
+  const c = gold ? '#ffd021' : 'currentColor';
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} className={className} aria-hidden style={{ flex: 'none' }}>
-      <defs>
-        <linearGradient id="tgspin" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#7DD3FC" />
-          <stop offset=".5" stopColor="#38BDF8" />
-          <stop offset="1" stopColor="#0284C7" />
-        </linearGradient>
-      </defs>
-      <circle cx="12" cy="12" r="8.2" fill="none" stroke="url(#tgspin)" strokeWidth="2.2" />
-      <circle cx="12" cy="12" r="2.2" fill="url(#tgspin)" />
-      <path d="M12 3.8v3.2M12 17v3.2M3.8 12h3.2M17 12h3.2M6.1 6.1l2.3 2.3M15.6 15.6l2.3 2.3M6.1 17.9l2.3-2.3M15.6 8.4l2.3-2.3" stroke="url(#tgspin)" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="12" cy="12" r="8.2" fill="none" stroke={c} strokeWidth="2.2" />
+      <circle cx="12" cy="12" r="2.2" fill={c} />
+      <path d="M12 3.8v3.2M12 17v3.2M3.8 12h3.2M17 12h3.2M6.1 6.1l2.3 2.3M15.6 15.6l2.3 2.3M6.1 17.9l2.3-2.3M15.6 8.4l2.3-2.3" stroke={c} strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -103,22 +107,22 @@ export function RewardIcons({ coins, spins, size = 13 }: { coins: number; spins:
 export function CoinBalance({ coins }: { coins: number }) {
   const setTopup = useApp((s) => s.setTopup);
   return (
-    <button type="button" className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#1c1c1e] py-1 pl-2 pr-1" aria-label={`Баланс: ${coins} звёзд. Пополнить`} onClick={() => setTopup('balance')}>
-      <StarIcon />
-      <CountUp value={coins} className="text-[15px] font-bold" />
-      <span className="ml-1 grid h-9 w-9 place-items-center rounded-full bg-[var(--btn)] text-white"><Plus size={16} weight="bold" aria-hidden /></span>
+    <button type="button" className="bal-pill shrink-0" aria-label={`Баланс: ${coins} звёзд. Пополнить`} onClick={() => setTopup('balance')}>
+      <StarIcon size={24} />
+      <CountUp value={coins} />
+      <span className="btn btn-primary btn-round h-9 w-9"><Plus size={17} weight="bold" aria-hidden /></span>
     </button>
   );
 }
 
-/** Заголовок экрана: крупный заголовок iOS + баланс. */
+/** Заголовок экрана: крупный заголовок + баланс. */
 export function ScreenHeader({ title, coins }: { title: string; coins?: number }) {
   return (
     <header className="mb-4 flex items-center justify-between gap-3">
-      <div className="flex items-center gap-2">
-        <h1 className="large-title">{title}</h1>
-        {demoMode && <span className="pill pill-gray">Демо</span>}
-      </div>
+      <h1 className="large-title min-w-0">
+        {title}
+        {demoMode && <span className="block text-[12px] tracking-normal text-muted">Демо</span>}
+      </h1>
       {coins !== undefined && <CoinBalance coins={coins} />}
     </header>
   );
@@ -127,7 +131,7 @@ export function ScreenHeader({ title, coins }: { title: string; coins?: number }
 export function EmptyState({ title, text }: { title: string; text: string }) {
   return (
     <div className="px-6 py-10 text-center">
-      <p className="text-[16px] font-semibold">{title}</p>
+      <p className="fatter text-[18px]">{title}</p>
       <p className="mt-1 text-sm text-muted">{text}</p>
     </div>
   );
@@ -135,9 +139,9 @@ export function EmptyState({ title, text }: { title: string; text: string }) {
 
 export function Stat({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="section px-3 py-3 text-center">
-      <div className="text-[22px] font-bold tabular">{typeof value === 'number' ? <CountUp value={value} /> : value}</div>
-      <div className="mt-0.5 text-[12px] text-muted">{label}</div>
+    <div className="section px-1 pb-3 pt-3 text-center">
+      <div className="fatter text-[27px]">{typeof value === 'number' ? <CountUp value={value} /> : value}</div>
+      <div className="mt-0.5 text-[13px] text-muted">{label}</div>
     </div>
   );
 }
@@ -173,6 +177,23 @@ export function NftAttrs({ nft, className }: { nft: NonNullable<PrizeDto['nft']>
           <span>{nft.issued}</span>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Серия дней: огоньки за собранные дни, последний день — приз. */
+export function StreakDays({ days, target }: { days: number; target: number }) {
+  return (
+    <div className="days" role="img" aria-label={`Серия: ${Math.min(days, target)} из ${target} дней`}>
+      {Array.from({ length: target }, (_, i) => {
+        const on = i < days;
+        const last = i === target - 1;
+        return (
+          <span key={i} className={cx('day', on ? 'day-on' : last && 'day-prize')}>
+            {on ? <Flame size={23} weight="fill" /> : last ? <Gift size={26} weight="fill" /> : i + 1}
+          </span>
+        );
+      })}
     </div>
   );
 }

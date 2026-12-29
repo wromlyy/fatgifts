@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarCheck, Check, Flame, Megaphone, ShoppingBag, Tag, UsersThree, type Icon } from '@phosphor-icons/react';
 import { GlassButton, Skeleton } from '../ui/glass';
-import { EmptyState, ScreenHeader, SpinIcon, StarIcon } from '../ui/common';
+import { EmptyState, ScreenHeader, SpinIcon, StarIcon, StreakDays } from '../ui/common';
 import { useMe, useTasks } from '../hooks';
 import { post } from '../lib/api';
 import { haptic, openTgLink } from '../lib/tg';
@@ -18,7 +18,7 @@ function RewardLine({ coins, spins }: { coins: number; spins: number }) {
   if (coins > 0) {
     parts.push(
       <span key="c" className="inline-flex items-center gap-0.5">
-        <StarIcon size={13} />
+        <StarIcon size={15} />
         +{coins} {plural(coins, 'звезда', 'звезды', 'звёзд')}
       </span>,
     );
@@ -26,7 +26,7 @@ function RewardLine({ coins, spins }: { coins: number; spins: number }) {
   if (spins > 0) {
     parts.push(
       <span key="s" className="inline-flex items-center gap-0.5">
-        <SpinIcon size={13} />
+        <SpinIcon size={15} />
         +{spins} {plural(spins, 'прокрут', 'прокрута', 'прокрутов')}
       </span>,
     );
@@ -44,15 +44,9 @@ function RewardLine({ coins, spins }: { coins: number; spins: number }) {
   );
 }
 
-const KIND: Record<string, [Icon, string]> = {
-  DAILY: [CalendarCheck, 'sq-gold'],
-  SUBSCRIBE: [Megaphone, 'sq-blue'],
-  INVITE: [UsersThree, 'sq-green'],
-  STREAK: [Flame, 'sq-orange'],
-  PURCHASE: [ShoppingBag, 'sq-pink'],
-};
+const KIND: Record<string, Icon> = { DAILY: CalendarCheck, SUBSCRIBE: Megaphone, INVITE: UsersThree, STREAK: Flame, PURCHASE: ShoppingBag };
 
-/** Вкладка «Задания»: список в духе настроек Telegram + промокод. */
+/** Вкладка «Задания»: серия дней, карточки заданий и промокод. */
 export function TasksScreen() {
   const me = useMe().data;
   const tasks = useTasks();
@@ -77,52 +71,62 @@ export function TasksScreen() {
   };
 
   const list = tasks.data ?? [];
-  const open = list.filter((t) => !t.done);
+  // Серия показана отдельной карточкой с огоньками; длинная (больше 10 дней) — обычным заданием.
+  const streak = list.find((t) => t.kind === 'STREAK' && !t.done && t.target > 1 && t.target <= 10);
+  const open = list.filter((t) => !t.done && t !== streak);
   const done = list.filter((t) => t.done);
   return (
     <>
       <ScreenHeader title="Задания" coins={me?.coins} />
       {tasks.isLoading && <Skeleton className="h-60 w-full" />}
-      {tasks.data && open.length === 0 && <div className="section"><EmptyState title="Все задания выполнены" text="Новые появятся завтра" /></div>}
-      {open.length > 0 && (
-        <div className="section">
-          {open.map((t) => {
-            const [IconC, tone] = KIND[t.kind] ?? [Tag, 'sq-gray'];
-            return (
-              <div key={t.id} className="cell">
-                <span className={`sq ${tone}`} aria-hidden><IconC size={18} weight="bold" /></span>
-                <span className="min-w-0">
-                  <span className="t">{t.title}</span>
-                  <RewardLine coins={t.rewardCoins} spins={t.rewardSpins} />
-                  {t.target > 1 && (
-                    <span className="mt-1.5 block">
-                      <span className="block h-1 overflow-hidden rounded bg-[#3a3a3c]" role="progressbar" aria-label={`Прогресс: ${t.progress} из ${t.target}`} aria-valuenow={t.progress} aria-valuemin={0} aria-valuemax={t.target}>
-                        <i className="block h-full rounded bg-[#3390ec]" style={{ width: `${Math.min(100, (t.progress / t.target) * 100)}%` }} />
-                      </span>
-                    </span>
-                  )}
-                </span>
-                {t.claimable ? (
-                  <GlassButton size="sm" variant="gold" className="rounded-full" disabled={busy === t.id} onClick={() => claim(t.id)}>Забрать</GlassButton>
-                ) : t.url ? (
-                  <GlassButton size="sm" variant="tint" className="rounded-full" onClick={() => openTgLink(t.url!)}>Открыть</GlassButton>
-                ) : t.target > 1 ? (
-                  <span className="v tabular">{t.progress}/{t.target}</span>
-                ) : (
-                  <span />
-                )}
-              </div>
-            );
-          })}
+      {tasks.data && !streak && open.length === 0 && <div className="section"><EmptyState title="Все задания выполнены" text="Новые появятся завтра" /></div>}
+      {streak && (
+        <div className="paper mb-2.5 rounded-[32px] p-4 shadow-[0_14px_24px_rgba(0,0,0,0.2)]">
+          <div className="mb-3.5 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="fatter text-[23px]">{streak.title}</h2>
+              <RewardLine coins={streak.rewardCoins} spins={streak.rewardSpins} />
+            </div>
+            {streak.claimable && <GlassButton size="sm" variant="gold" disabled={busy === streak.id} onClick={() => claim(streak.id)}>Забрать</GlassButton>}
+          </div>
+          <StreakDays days={streak.progress} target={streak.target} />
         </div>
       )}
+      <div className="grid gap-2.5">
+        {open.map((t) => {
+          const IconC = KIND[t.kind] ?? Tag;
+          return (
+            <div key={t.id} className="section p-3">
+              <div className="flex items-center gap-3">
+                <span className="sq !h-[50px] !w-[50px]" aria-hidden><IconC size={28} weight="fill" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="mb-0.5 block text-[16px] font-bold leading-tight">{t.title}</span>
+                  <RewardLine coins={t.rewardCoins} spins={t.rewardSpins} />
+                </span>
+                {t.claimable ? (
+                  <GlassButton size="sm" variant="gold" disabled={busy === t.id} onClick={() => claim(t.id)}>Забрать</GlassButton>
+                ) : t.url ? (
+                  <GlassButton size="sm" variant="tint" onClick={() => openTgLink(t.url!)}>Открыть</GlassButton>
+                ) : t.target > 1 ? (
+                  <span className="fat shrink-0 pr-1 text-[17px] tabular">{t.progress} из {t.target}</span>
+                ) : null}
+              </div>
+              {t.target > 1 && (
+                <span className="bar mt-3" role="progressbar" aria-label={`Прогресс: ${t.progress} из ${t.target}`} aria-valuenow={t.progress} aria-valuemin={0} aria-valuemax={t.target}>
+                  <i style={{ width: `${Math.min(100, (t.progress / t.target) * 100)}%` }} />
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
       {done.length > 0 && (
         <>
           <div className="sec-hd"><h2>Выполнено</h2><span>{done.length}</span></div>
           <div className="section">
             {done.map((t) => (
               <div key={t.id} className="cell">
-                <span className="sq sq-green" aria-hidden><Check size={18} weight="bold" /></span>
+                <span className="sq" aria-hidden><Check size={24} weight="bold" /></span>
                 <span className="t text-muted">{t.title}</span>
                 <span className="sr-only">Выполнено</span>
               </div>
@@ -168,12 +172,12 @@ function PromoForm() {
   return (
     <div className="mt-6">
       <div className="sec-hd !mt-0"><h2>Промокод</h2></div>
-      <div aria-live="polite">{done && <p className="section px-4 py-3 text-[#5fdc7e]">{done}</p>}</div>
+      <div aria-live="polite">{done && <p className="section px-4 py-3 text-success">{done}</p>}</div>
       {!done && (
-        <form onSubmit={submit} noValidate className="section p-3">
+        <form onSubmit={submit} noValidate className="section p-2.5">
           <label htmlFor={id} className="sr-only">Промокод</label>
           <div className="flex gap-2">
-            <input id={id} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Введите код" autoComplete="off" autoCapitalize="characters" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-err` : undefined} className="field min-w-0 flex-1 uppercase tracking-wide" />
+            <input id={id} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Введите код" autoComplete="off" autoCapitalize="characters" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-err` : undefined} className="field min-w-0 flex-1 uppercase tracking-wide placeholder:normal-case placeholder:tracking-normal" />
             <GlassButton type="submit" variant="tint" disabled={busy}>Применить</GlassButton>
           </div>
           {error && <p id={`${id}-err`} className="mt-1.5 text-[13px] text-danger">{error}</p>}

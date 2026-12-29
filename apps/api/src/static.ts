@@ -65,7 +65,7 @@ export function mountStatic(app: INestApplication, dataDir: string) {
     index: false,
     setHeaders(res: Response, filePath: string) {
       // Хешированные ассеты кешируются навсегда, index.html — никогда.
-      if (/[.-][A-Za-z0-9_-]{8,}\.(js|css|woff2|png|svg|webp)$/.test(filePath)) {
+      if (/[.-][A-Za-z0-9_-]{8,}\.(js|css|woff2?|png|svg|webp)$/.test(filePath)) {
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       } else if (/\.(png|jpg|svg|webp)$/.test(filePath)) {
         res.setHeader('Cache-Control', 'public, max-age=86400'); // картинки призов: не переспрашивать при каждом входе

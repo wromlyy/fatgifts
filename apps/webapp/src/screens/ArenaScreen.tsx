@@ -91,13 +91,13 @@ export function ArenaScreen() {
       <button aria-label="История" onClick={()=>show('История')}><ClockCounterClockwise size={21}/></button>
       <button aria-label="Правила" onClick={()=>show('Правила')}><Question size={21}/></button>
     </div>
-    <div className="arena-stage">
+    <div className={players.length ? 'arena-stage filled' : 'arena-stage'}>
       <ArenaBoard round={r} offset={offset} result={!!result}/>
-      {open && players.length > 1 && <b className="arena-counter" style={{background:'conic-gradient(var(--link) '+remaining*5+'%, #ffffff24 0)'}}><span>{remaining}</span></b>}
+      {open && players.length > 1 && <b className="arena-counter" style={{background:'conic-gradient(#ffc91f '+remaining*5+'%, #dbe2f2 0)'}}><span>{remaining}</span></b>}
       {result && <div className="arena-win" role="status">♛ {players[winner].mine ? 'Вы выиграли' : players[winner].name} · +{fmt(arenaPayout(total,fee))} ★</div>}
     </div>
     <div className="arena-line arena-meta">
-      <span>Банк #{id} · {fee}% комиссии</span>
+      <span>Банк #{id}, комиссия {fee}%</span>
       <span>{closes && (players.length===1 || !open) ? (open ? 'Возврат через ' : '')+remaining+' с' : ''}</span>
       <button onClick={()=>show('Игроки')}><Users size={17}/> {players.length}</button>
     </div>
@@ -112,8 +112,8 @@ export function ArenaScreen() {
         <button onClick={()=>setAmount(String(Math.min(coins,1000000)))}>МАКС</button></div>
       <div className="arena-presets">{[10,100,500,1000].map(n=><button key={n} aria-pressed={stake===n} onClick={()=>setAmount(String(n))}>{fmt(n)} <em>★</em></button>)}</div>
     </>}
-    <button className="arena-action" disabled={!open || busy || !valid || query.isError} onClick={bet}>
-      {!open ? status+' · '+remaining+' с' : busy ? 'Принимаем…' : giftMode && !gift ? 'Выберите подарок' : stake < 10 ? 'Минимум 10 ★' : stake > 1000000 ? 'Максимум 1 000 000 ★' : !valid ? 'Недостаточно звёзд' : (gift ? 'Обменять и поставить ' : mine ? 'Добавить ' : 'Поставить ')+fmt(stake)+' ★'}
+    <button className="btn btn-primary arena-action" disabled={!open || busy || !valid || query.isError} onClick={bet}>
+      {!open ? status+', '+remaining+' с' : busy ? 'Принимаем…' : giftMode && !gift ? 'Выберите подарок' : stake < 10 ? 'Минимум 10 ★' : stake > 1000000 ? 'Максимум 1 000 000 ★' : !valid ? 'Недостаточно звёзд' : (gift ? 'Обменять и поставить ' : mine ? 'Добавить ' : 'Поставить ')+fmt(stake)+' ★'}
     </button>
     <div className="arena-stats">
       <span>В банке<b>{fmt(mine)} ★</b></span>

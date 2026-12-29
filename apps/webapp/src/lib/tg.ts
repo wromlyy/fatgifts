@@ -44,8 +44,6 @@ export function initTelegram() {
   tg.ready();
   tg.expand();
   try {
-    tg.setHeaderColor?.('#000000');
-    tg.setBackgroundColor?.('#000000');
     tg.disableVerticalSwipes?.();
   } catch {
     /* старые клиенты */
@@ -54,6 +52,16 @@ export function initTelegram() {
   const root = document.documentElement;
   for (const [k, v] of Object.entries(tg.themeParams ?? {})) {
     if (v) root.style.setProperty(`--tg-${k.replace(/_/g, '-')}`, v);
+  }
+}
+
+/** Шапка и подложка Telegram в цвет открытой вкладки. */
+export function setChrome(color: string) {
+  try {
+    tg?.setHeaderColor?.(color);
+    tg?.setBackgroundColor?.(color);
+  } catch {
+    /* старые клиенты */
   }
 }
 

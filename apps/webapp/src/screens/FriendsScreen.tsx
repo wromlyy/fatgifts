@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, ShareNetwork, UsersThree } from '@phosphor-icons/react';
+import { Check, Copy, ShareNetwork } from '@phosphor-icons/react';
 import { GlassButton, Skeleton } from '../ui/glass';
 import { Avatar, EmptyState, Stat } from '../ui/common';
 import { useReferrals } from '../hooks';
@@ -7,7 +7,7 @@ import { haptic, openTgLink } from '../lib/tg';
 import { plural } from '../lib/format';
 import { useApp } from '../store';
 
-/** «Друзья»: как страница приглашения в Telegram — иллюстрация, ссылка, две кнопки, топ недели. */
+/** «Друзья»: подарки-стикеры, ссылка, «Поделиться» и топ недели. */
 export function FriendsScreen() {
   const refs = useReferrals();
   const toast = useApp((s) => s.toast);
@@ -39,30 +39,30 @@ export function FriendsScreen() {
 
   return (
     <>
-      <div className="px-2 pb-5 pt-2 text-center">
-        <div className="mx-auto mb-4 grid h-[100px] w-[100px] place-items-center rounded-full text-white" style={{ background: 'radial-gradient(circle at 30% 25%, #6bc1ff, #3390ec 55%, #1f5fc4)', boxShadow: '0 14px 40px rgba(51,144,236,0.45)' }}>
-          <UsersThree size={52} weight="fill" aria-hidden />
+      <div className="pb-4 text-center">
+        <div className="relative mx-auto h-[176px] max-w-[340px]" aria-hidden>
+          <img src="./prizes/rose.webp" alt="" className="sticker absolute left-[4%] top-[50px] w-[104px] -rotate-12" />
+          <img src="./prizes/heart.webp" alt="" className="sticker absolute right-[4%] top-[50px] w-[104px] rotate-12" />
+          <img src="./prizes/bear.webp" alt="" className="sticker-big absolute left-1/2 top-0 w-[164px] -translate-x-1/2" />
         </div>
-        <h1 className="text-[26px] font-bold tracking-tight">Зовите друзей</h1>
-        <p className="mx-auto mt-1.5 max-w-[32ch] text-[15px] text-muted">Друг получает прокрут после проверки, а вы — когда он впервые крутит колесо.</p>
+        <h1 className="fatter mt-3 text-[36px]">Зовите друзей</h1>
+        <p className="mx-auto mt-2 max-w-[34ch] text-[16px] leading-snug">Друг получает прокрут после проверки, а вы — когда он впервые крутит колесо.</p>
       </div>
 
-      <div className="section">
-        <div className="px-4 py-3">
-          <span className="block text-[14px] text-muted">Ваша ссылка</span>
-          {r ? <code className="block truncate font-mono text-[14px]">{r.refLink}</code> : <Skeleton className="mt-1 h-5 w-3/4" />}
-        </div>
-      </div>
-      <div className="mt-2 grid grid-cols-2 gap-2.5">
-        <GlassButton variant="tint" onClick={copy} disabled={!r}>
-          {copied ? <Check size={18} weight="bold" /> : <Copy size={18} />} Копировать
+      <div className="flex gap-2.5">
+        <GlassButton variant="gold" size="lg" className="flex-1" onClick={invite} disabled={!r}>
+          <ShareNetwork size={22} weight="fill" /> Поделиться
         </GlassButton>
-        <GlassButton variant="gold" onClick={invite} disabled={!r}>
-          <ShareNetwork size={18} weight="bold" /> Поделиться
+        <GlassButton variant="tint" size="lg" className="w-[60px] !px-0" onClick={copy} disabled={!r} aria-label="Копировать ссылку">
+          {copied ? <Check size={24} weight="bold" /> : <Copy size={24} weight="fill" />}
         </GlassButton>
       </div>
+      <button type="button" onClick={copy} disabled={!r} className="section mt-2.5 block w-full px-[18px] py-3 text-left">
+        <span className="block text-[13px] text-muted">Ваша ссылка</span>
+        {r ? <span className="block truncate text-[15px] font-semibold">{r.refLink}</span> : <Skeleton className="mt-1 h-5 w-3/4" />}
+      </button>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-2.5 grid grid-cols-3 gap-2">
         <Stat label="приглашено" value={r?.invited ?? 0} />
         <Stat label="активных" value={r?.active ?? 0} />
         <Stat label="на проверке" value={r?.pending ?? 0} />
@@ -76,7 +76,7 @@ export function FriendsScreen() {
           <div key={t.maskedName + i} className="cell">
             <Avatar name={t.maskedName} id={t.maskedName} size={40} />
             <span><span className="t">{t.maskedName}</span><span className="s">{t.count} {plural(t.count, 'друг', 'друга', 'друзей')}</span></span>
-            {i < 3 ? <span className={`place place-${i + 1}`}>{i + 1}</span> : <span className="v tabular">{i + 1}</span>}
+            <span className={`place${i < 3 ? ` place-${i + 1}` : ''}`}>{i + 1}</span>
           </div>
         ))}
       </div>

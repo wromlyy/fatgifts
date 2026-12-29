@@ -54,14 +54,14 @@ function render(nodes: TgNode[], key = 'r'): ReactNode[] {
       case 'spoiler':
         return <Spoiler key={k}>{render(n.c, k)}</Spoiler>;
       case 'code':
-        return <code key={k} className="rounded bg-white/10 px-1 font-mono text-[0.92em]">{render(n.c, k)}</code>;
+        return <code key={k} className="rounded bg-[var(--btn-tint)] px-1 font-mono text-[0.92em]">{render(n.c, k)}</code>;
       case 'pre':
-        return <pre key={k} className="my-1 overflow-x-auto rounded-[10px] bg-white/10 p-2.5 font-mono text-[13px]">{render(n.c, k)}</pre>;
+        return <pre key={k} className="my-1 overflow-x-auto rounded-[10px] bg-[var(--btn-tint)] p-2.5 font-mono text-[13px]">{render(n.c, k)}</pre>;
       case 'quote':
-        return <blockquote key={k} className="my-1.5 rounded-r-[8px] border-l-[3px] border-[var(--link)] bg-[rgba(51,144,236,0.1)] py-1 pl-2.5 pr-2">{render(n.c, k)}</blockquote>;
+        return <blockquote key={k} className="my-1.5 rounded-r-[8px] border-l-[3px] border-[var(--link)] bg-[var(--btn-tint)] py-1 pl-2.5 pr-2">{render(n.c, k)}</blockquote>;
       case 'a':
         return (
-          <a key={k} href={n.href} onClick={(e) => { e.preventDefault(); openTgLink(n.href); }} className="text-[var(--link)] no-underline">
+          <a key={k} href={n.href} onClick={(e) => { e.preventDefault(); openTgLink(n.href); }} className="font-semibold text-[var(--link)] underline">
             {render(n.c, k)}
           </a>
         );

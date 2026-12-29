@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Clock, Flame, Info, Plus } from '@phosphor-icons/react';
+import { Flame, Info, Plus } from '@phosphor-icons/react';
 import type { FeedItemDto, MeDto, PrizeDto, SpinResultDto } from '@fw/shared';
 import { GlassButton, GlassModal, GlassSheet, Skeleton } from '../ui/glass';
 import { GoldBurst } from '../ui/motion';
-import { Avatar, NftAttrs, PrizeImage, StarIcon, tintOf } from '../ui/common';
+import { Avatar, NftAttrs, PrizeImage, SpinIcon, StarIcon, backdropVars } from '../ui/common';
 import { CapsCard } from './CapsCard';
 import { LoseSheet } from './LoseSheet';
 import { Wheel, type WheelHandle } from '../wheel/Wheel';
 import { serverNow, setMe, useFeed, useMe, useNow, useWheel } from '../hooks';
 import { demoMode, post, randomKey, ApiError } from '../lib/api';
-import { haptic, openTgLink } from '../lib/tg';
+import { haptic, openTgLink, setChrome } from '../lib/tg';
 import { countdown, plural } from '../lib/format';
 import { errorText, guarded, useApp } from '../store';
 
@@ -32,6 +32,15 @@ export function WheelScreen() {
   const [view, setView] = useState<'regular' | 'premium'>('regular');
   const dual = Boolean(wheel.data?.premiumSectors?.length);
   const shown = dual && view === 'premium' ? wheel.data!.premiumSectors! : wheel.data?.sectors ?? [];
+
+  // Премиум-колесо перекрашивает весь экран (data-premium в styles.css).
+  const premiumTone = dual && view === 'premium';
+  useEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute('data-premium', premiumTone);
+    setChrome(premiumTone ? '#c2123f' : '#1f58e6');
+    return () => root.removeAttribute('data-premium');
+  }, [premiumTone]);
 
   // Призы колеса — уникальные подарки с секторов (без «Мимо»), от дорогих к дешёвым.
   const prizes = useMemo(() => {
@@ -85,28 +94,22 @@ export function WheelScreen() {
     }
   };
 
+  const freeLeft = regularLeft + (freeReady ? 1 : 0);
   const name = me.firstName || me.username || 'Игрок';
   return (
     <>
       <h1 className="sr-only">Колесо подарков</h1>
-      <div className="mb-3 flex items-center gap-2">
-        <button type="button" onClick={() => setTab('profile')} aria-label="Профиль" className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full">
-          <span className="rounded-full" style={{ boxShadow: '0 0 0 2px #000, 0 0 0 3.5px #3390EC' }}>
-            <Avatar name={name} photo={me.photoUrl} id={me.telegramId} size={44} />
-          </span>
+      <div className="mb-3 flex items-center gap-2.5">
+        <button type="button" onClick={() => setTab('profile')} aria-label="Профиль" className="shrink-0 rounded-full" style={{ boxShadow: '0 0 0 3px #fff' }}>
+          <Avatar name={name} photo={me.photoUrl} id={me.telegramId} size={46} />
         </button>
-        <div className="bal-pill flex-1 justify-between">
-          <span className="seg">
-            <span className="coin coin-star"><StarIcon size={18} /></span>
-            <span><b className="tabular">{me.coins.toLocaleString('ru-RU')}</b><small>{plural(me.coins, 'звезда', 'звезды', 'звёзд')}</small></span>
-          </span>
-          <span className="div" aria-hidden />
-          <span className="seg">
-            <span className="coin coin-spin"><Spin18 /></span>
-            <span><b className="tabular">{regularLeft + (freeReady ? 1 : 0)}{me.paidSpins > 0 && <span className="text-[var(--star-text)]"> +{me.paidSpins}⭐</span>}</b><small>{me.paidSpins > 0 ? 'обычн. + премиум' : plural(regularLeft + (freeReady ? 1 : 0), 'крутка', 'крутки', 'круток')}</small></span>
-          </span>
-          <button type="button" onClick={() => setTopup('balance')} aria-label="Пополнить баланс или купить крутки" className="btn btn-primary h-11 w-11 shrink-0 rounded-full p-0">
-            <Plus size={20} weight="bold" />
+        <div className="bal-pill min-w-0 flex-1">
+          <StarIcon size={25} />
+          <span className="tabular" aria-label={`${me.coins} ${plural(me.coins, 'звезда', 'звезды', 'звёзд')}`}>{me.coins.toLocaleString('ru-RU')}</span>
+          <span className="ml-auto inline-flex items-center gap-1" title="Обычные крутки"><SpinIcon size={20} /><span className="tabular">{freeLeft}</span><span className="sr-only">обычных круток</span></span>
+          {me.paidSpins > 0 && <span className="ml-1.5 inline-flex items-center gap-1 text-[var(--star-text)]" title="Премиум-крутки"><SpinIcon size={20} gold /><span className="tabular">{me.paidSpins}</span><span className="sr-only">премиум-круток</span></span>}
+          <button type="button" onClick={() => setTopup('balance')} aria-label="Пополнить баланс или купить крутки" className="btn btn-primary btn-round ml-1 h-9 w-9 shrink-0">
+            <Plus size={17} weight="bold" />
           </button>
         </div>
       </div>
@@ -114,41 +117,38 @@ export function WheelScreen() {
       <LiveStrip streak={me.streakDays} />
 
       {dual && (
-        <div className="seg-ctl mt-5" role="tablist" aria-label="Колесо">
+        <div className="seg-ctl mt-3" role="tablist" aria-label="Колесо">
           <button type="button" role="tab" aria-pressed={view === 'regular'} aria-selected={view === 'regular'} disabled={spinning} onClick={() => setView('regular')}>
             {wheel.data.wheels.regularTitle}
           </button>
-          <button type="button" role="tab" aria-pressed={view === 'premium'} aria-selected={view === 'premium'} disabled={spinning} onClick={() => setView('premium')} style={view === 'premium' ? { background: 'linear-gradient(180deg,#FFE27A,#F5A300)', color: '#241600' } : undefined}>
-            ⭐ {wheel.data.wheels.premiumTitle}
+          <button type="button" role="tab" aria-pressed={view === 'premium'} aria-selected={view === 'premium'} disabled={spinning} onClick={() => setView('premium')}>
+            <StarIcon size={17} />{wheel.data.wheels.premiumTitle}
           </button>
         </div>
       )}
 
-      <div className={dual ? 'mt-4' : 'mt-6'}>
+      <div className="-mx-1.5 mt-7">
         <Wheel key={dual ? view : 'one'} ref={wheelRef} sectors={shown} premium={dual && view === 'premium'} onHub={() => void spin(dual ? view : undefined)} hubDisabled={spinning} hubLabel={spinning ? '…' : 'Крутить'} />
       </div>
 
-      <div className="mt-6 grid gap-2">
+      <div className="mt-6 grid gap-2.5">
         {(!dual || view === 'regular') && (
         <GlassButton variant="gold" size="lg" className="w-full" disabled={spinning || !canRegular} onClick={() => void spin('regular')}>
-          {spinning ? 'Крутится…' : freeReady ? 'Обычная крутка · бесплатно' : regularLeft > 0 ? `Обычная крутка · ${regularLeft}` : <>Бесплатная через <FreeSpinTimer until={freeAt} onReady={() => setFreeTick((n) => n + 1)} /></>}
+          {spinning ? 'Крутится…' : freeReady ? 'Крутить бесплатно' : regularLeft > 0 ? `Крутить, есть ещё ${regularLeft}` : <>Бесплатно через <FreeSpinTimer until={freeAt} onReady={() => setFreeTick((n) => n + 1)} /></>}
         </GlassButton>
         )}
         {(!dual || view === 'premium') && (
-        <button
-          type="button"
-          disabled={spinning}
-          onClick={() => void spin('premium')}
-          className="btn min-h-[54px] w-full gap-2 text-[17px] text-[#241600]"
-          style={{ background: 'linear-gradient(180deg, #FFE27A, #F5A300)', boxShadow: '0 8px 24px rgba(245,163,0,0.35)' }}
-        >
-          <StarIcon size={20} />
-          {me.paidSpins > 0
-            ? `Премиум-крутка · шанс ×${me.paidMultiplier} · ${me.paidSpins}`
-            : canPremium
-              ? `Премиум-крутка за ${coinPrice} звёзд · шанс ×${me.paidMultiplier}`
-              : `Купить премиум-крутки · шанс ×${me.paidMultiplier}`}
-        </button>
+        <GlassButton variant={dual ? 'gold' : 'tint'} size="lg" className="w-full" disabled={spinning} onClick={() => void spin('premium')}>
+          {spinning && dual ? (
+            'Крутится…'
+          ) : me.paidSpins > 0 ? (
+            `Премиум-крутка, есть ${me.paidSpins}`
+          ) : canPremium ? (
+            <>Премиум за <StarIcon size={21} />{coinPrice}</>
+          ) : (
+            'Купить премиум-крутки'
+          )}
+        </GlassButton>
         )}
         <p className="text-center text-[13px] text-muted">
           {dual
@@ -159,11 +159,10 @@ export function WheelScreen() {
         </p>
       </div>
 
-      <div className="timer mt-2">
-        <span className="sq sq-blue" aria-hidden><Clock size={18} weight="bold" /></span>
+      <div className="section mt-4 flex items-center gap-3 px-[18px] py-3.5">
         <span className="min-w-0 flex-1">
-          <small className="block text-[13px] text-muted">Следующий бесплатный</small>
-          <b className="block text-[20px] font-bold tabular" aria-live="polite">{freeReady ? 'Доступен сейчас' : <FreeSpinTimer until={freeAt} onReady={() => setFreeTick((n) => n + 1)} />}</b>
+          <small className="block text-[13px] text-muted">Следующая бесплатная крутка</small>
+          <b className="fatter tabular block text-[28px]" aria-live="polite">{freeReady ? 'Уже ждёт' : <FreeSpinTimer until={freeAt} onReady={() => setFreeTick((n) => n + 1)} />}</b>
         </span>
         {!freeReady && freeAt > 0 && <FreeRing until={freeAt} />}
       </div>
@@ -172,19 +171,19 @@ export function WheelScreen() {
 
       <div className="sec-hd">
         <h2>Призы колеса</h2>
-        <button type="button" className="flex min-h-[44px] items-center gap-1 text-[15px] text-[var(--link)]" onClick={() => setRulesOpen(true)}>
-          <Info size={16} aria-hidden /> Правила
+        <button type="button" className="flex min-h-[44px] items-center gap-1 text-[15px] font-semibold text-muted" onClick={() => setRulesOpen(true)}>
+          <Info size={18} weight="fill" aria-hidden /> Правила
         </button>
       </div>
       <div className="gifts">
         {prizes.map((p) => (
-          <div key={p.id} className="gcard">
-            <PrizeImage prize={p} size={86} className="mx-auto !rounded-[10px]" />
+          <div key={p.id} className="gcard" style={backdropVars(p.slug)}>
+            <PrizeImage prize={p} size={86} />
             <span className="nm">{p.name}</span>
             {p.type === 'CAPS' ? (
-              <span className="price !bg-[var(--btn-tint)] !text-[var(--link)]">{me.caps.target} = {me.caps.reward?.name ?? 'подарок'}</span>
+              <span className="price">{me.caps.target} = {me.caps.reward?.name ?? 'подарок'}</span>
             ) : (
-              p.priceStars > 0 && <span className="price"><StarIcon size={13} />{p.priceStars}</span>
+              p.priceStars > 0 && <span className="price"><StarIcon size={16} />{p.priceStars}</span>
             )}
           </div>
         ))}
@@ -198,16 +197,6 @@ export function WheelScreen() {
         <p className="whitespace-pre-line pb-2 text-[15px] leading-relaxed text-muted">{wheel.data.rules}</p>
       </GlassSheet>
     </>
-  );
-}
-
-function Spin18() {
-  return (
-    <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
-      <circle cx="12" cy="12" r="9" />
-      <circle cx="12" cy="12" r="2.5" />
-      <path d="M12 3v6.5M12 14.5V21M3 12h6.5M14.5 12H21" />
-    </svg>
   );
 }
 
@@ -232,32 +221,30 @@ function LiveStrip({ streak }: { streak: number }) {
   const items = (feed.data ?? []).filter((f) => !['EMPTY', 'CAPS', 'COINS'].includes(f.prize.type)).slice(0, 14);
   return (
     <>
-      <div className="mb-2 flex items-center gap-2 px-0.5 text-[15px] font-semibold">
-        <span className="live-dot" aria-hidden />
-        Сейчас выигрывают
+      <h2 className="sr-only">Сейчас выигрывают</h2>
+      <div className="flex min-h-[42px] items-center gap-[7px]">
         {streak > 0 && (
-          <span className="ml-auto inline-flex h-[30px] items-center gap-1 rounded-full bg-[rgba(255,159,10,0.14)] px-2.5 text-[14px] font-bold text-[#ff9f0a]" title="Серия дней">
-            <Flame size={15} weight="fill" aria-hidden />
-            {streak} {plural(streak, 'день', 'дня', 'дней')}
+          <span className="win-chip !mr-0 gap-1 !px-3" title="Серия дней">
+            <Flame size={19} weight="fill" className="text-[#ffb13d]" aria-hidden />
+            <span className="fat text-[16px]">{streak}</span>
+            <span className="sr-only">{plural(streak, 'день', 'дня', 'дней')} подряд</span>
           </span>
         )}
-      </div>
-      {items.length === 0 ? (
-        <p className="section px-4 py-3 text-[14px] text-muted">Здесь появятся выигрыши игроков</p>
-      ) : (
-        <div className="strip" aria-label="Последние выигрыши">
-          <div className="strip-track">
-            {[...items, ...items].map((f, i) => (
-              <div key={`${f.id}-${i}`} className="win-card" aria-hidden={i >= items.length || undefined}>
-                <div className="gift-bd h-[50px]" style={{ ['--tint' as string]: tintOf(f.prize.slug) }}>
-                  <img src={f.prize.imageUrl} alt={f.prize.name} width={44} height={44} className="gift-img h-11 w-11" loading="lazy" />
+        {items.length === 0 ? (
+          <p className="win-chip !mr-0 text-muted">Здесь появятся выигрыши игроков</p>
+        ) : (
+          <div className="strip" aria-label="Последние выигрыши">
+            <div className="strip-track">
+              {[...items, ...items].map((f, i) => (
+                <div key={`${f.id}-${i}`} className="win-chip" aria-hidden={i >= items.length || undefined}>
+                  <img src={f.prize.imageUrl} alt={f.prize.name} width={27} height={27} className="gift-img h-[27px] w-[27px]" loading="lazy" />
+                  <span>{f.maskedName}</span>
                 </div>
-                <span className="u">{f.maskedName}</span>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </>
   );
 }
@@ -275,9 +262,9 @@ function FreeRing({ until }: { until: number }) {
   const now = useNow(5000);
   const ratio = Math.max(0, Math.min(1, (until - now) / FREE_PERIOD_MS));
   return (
-    <svg viewBox="0 0 64 64" width={48} height={48} aria-hidden>
-      <circle cx="32" cy="32" r="26" fill="none" stroke="#2c2c2e" strokeWidth="6" />
-      <circle cx="32" cy="32" r="26" fill="none" stroke="#3390EC" strokeWidth="6" strokeLinecap="round" strokeDasharray="163.4" strokeDashoffset={(163.4 * ratio).toFixed(1)} transform="rotate(-90 32 32)" />
+    <svg viewBox="0 0 64 64" width={56} height={56} aria-hidden>
+      <circle cx="32" cy="32" r="26" fill="none" strokeWidth="13" style={{ stroke: 'var(--card2)' }} />
+      <circle cx="32" cy="32" r="26" fill="none" stroke="#ffd021" strokeWidth="13" strokeLinecap="round" strokeDasharray="163.4" strokeDashoffset={(163.4 * ratio).toFixed(1)} transform="rotate(-90 32 32)" />
     </svg>
   );
 }
@@ -288,9 +275,9 @@ export function ClaimNote({ me, textKey }: { me: MeDto; textKey: 'win.claim' | '
   const fallback = textKey === 'win.claim' ? 'Чтобы получить подарок, напишите любое сообщение {username}.' : 'Для вывода напишите любое сообщение {username}.';
   const [before, after] = (me.ui.texts[textKey] ?? fallback).split('{username}');
   return (
-    <div className="mt-3 w-full rounded-[12px] bg-[rgba(51,144,236,0.14)] px-3 py-2.5 text-left text-[14px]">
+    <div className="mt-3 w-full rounded-[18px] bg-[var(--section)] px-4 py-3 text-left text-[14px]">
       {before}
-      <button type="button" className="font-semibold text-[var(--link)]" onClick={() => openTgLink(`https://t.me/${u.replace(/^@/, '')}`)}>{u}</button>
+      <button type="button" className="font-semibold text-[var(--link)] underline" onClick={() => openTgLink(`https://t.me/${u.replace(/^@/, '')}`)}>{u}</button>
       {after}
     </div>
   );
@@ -302,13 +289,13 @@ function ResultModal({ result, onClose, onAgain, me }: { result: SpinResultDto |
   const col = (result?.collectibleId && me.collectibles.find((c) => c.id === result.collectibleId)) || me.collectibles[0] || null;
   const canAgain = me.spinsBalance > 0 || me.freeSpinAvailable;
   return (
-    <GlassModal open={Boolean(result)} onClose={onClose} title={empty ? 'В этот раз мимо' : 'Выигрыш'} hideTitle>
+    <GlassModal open={Boolean(result)} onClose={onClose} title={empty ? 'В этот раз мимо' : 'Выигрыш'} hideTitle full>
       {result && (
-        <div className="relative text-center" role="status" aria-live="assertive">
+        <div className="mx-auto flex min-h-[calc(100%-60px)] max-w-[480px] flex-col text-center" role="status" aria-live="assertive">
           {!empty && <GoldBurst play />}
-          <div className="relative flex flex-col items-center">
-            {!empty && <PrizeImage prize={{ ...result.prize, imageUrl: caps && col ? col.iconUrl : result.prize.imageUrl }} size={120} glow className="mb-3" />}
-            {result.prize.nft && <NftAttrs nft={result.prize.nft} className="mb-3" />}
+          <div className="relative flex flex-1 flex-col items-center justify-center">
+            {!empty && <PrizeImage prize={{ ...result.prize, imageUrl: caps && col ? col.iconUrl : result.prize.imageUrl }} size={250} glow className="mb-6" />}
+            {result.prize.nft && <NftAttrs nft={result.prize.nft} className="mb-3 max-w-[300px]" />}
             {empty ? (
               <>
                 <p className="text-[19px] font-semibold">В этот раз мимо</p>
@@ -316,10 +303,11 @@ function ResultModal({ result, onClose, onAgain, me }: { result: SpinResultDto |
               </>
             ) : (
               <>
-                <p className="text-[19px] font-semibold">
-                  {caps ? `+${result.capsAwarded} · ${col?.name ?? 'Кепки'}` : result.coinsAwarded ? `+${result.coinsAwarded} ${plural(result.coinsAwarded, 'звезда', 'звезды', 'звёзд')}` : `Вы выиграли: ${result.prize.name}`}
+                {!caps && !result.coinsAwarded && <p className="text-[17px] font-semibold">Вы выиграли</p>}
+                <p className="fatter text-[42px]">
+                  {caps ? `${col?.name ?? 'Кепки'} +${result.capsAwarded}` : result.coinsAwarded ? `+${result.coinsAwarded} ${plural(result.coinsAwarded, 'звезда', 'звезды', 'звёзд')}` : result.prize.name}
                 </p>
-                <p className="mt-1 text-[14px] text-muted">
+                <p className="mt-3 max-w-[34ch] text-[16px]">
                   {caps
                     ? col && col.count >= col.target
                       ? `Собрано ${col.count} из ${col.target} — заберите подарок «${col.reward?.name ?? ''}» под колесом!`
@@ -334,8 +322,8 @@ function ResultModal({ result, onClose, onAgain, me }: { result: SpinResultDto |
               </>
             )}
           </div>
-          <div className="relative mt-5 grid gap-2">
-            {canAgain && <GlassButton variant="gold" onClick={onAgain}>Крутить ещё</GlassButton>}
+          <div className="relative mt-6 grid gap-2.5">
+            {canAgain && <GlassButton variant="gold" size="lg" onClick={onAgain}>Крутить ещё</GlassButton>}
             <GlassButton onClick={onClose}>Готово</GlassButton>
           </div>
         </div>

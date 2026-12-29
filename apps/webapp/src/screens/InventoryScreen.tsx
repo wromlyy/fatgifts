@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PaperPlaneTilt } from '@phosphor-icons/react';
 import type { InventoryItemDto, PrizeDto, WithdrawalDto } from '@fw/shared';
 import { GlassButton, GlassModal, Skeleton } from '../ui/glass';
-import { EmptyState, NftAttrs, PrizeImage, ScreenHeader, StarIcon } from '../ui/common';
+import { EmptyState, NftAttrs, PrizeImage, ScreenHeader, StarIcon, backdropVars } from '../ui/common';
 import { patchMe, useInventory, useMe, type InventoryData } from '../hooks';
 import { get, post, randomKey } from '../lib/api';
 import { haptic } from '../lib/tg';
@@ -135,25 +135,17 @@ export function InventoryScreen() {
 
   return (
     <>
-      <ScreenHeader title="Инвентарь" />
-      <div className="mb-3.5 grid grid-cols-[auto_1fr] items-center gap-3 rounded-[16px] px-4 py-3.5" style={{ background: 'linear-gradient(135deg, #3a2a05, #1c1c1e 60%)', border: '1px solid rgba(255,201,60,0.22)' }}>
-        <StarIcon size={44} />
-        <div>
-          <div className="text-[14px] text-muted">Баланс звёзд</div>
-          <div className="text-[26px] font-bold tabular">{coins.toLocaleString('ru-RU')}</div>
-        </div>
-      </div>
+      <ScreenHeader title="Инвентарь" coins={coins} />
 
       {inv.isLoading && <Skeleton className="h-40 w-full" />}
       {inv.data && inv.data.items.length === 0 && <div className="section"><EmptyState title="Подарков пока нет" text="Крутите колесо и участвуйте в розыгрышах — выигрыши появятся здесь" /></div>}
       <div className="gifts">
         {inv.data?.items.map((item) => (
-          <button key={item.id} type="button" className="gcard" onClick={() => item.status === 'OWNED' && setPicked(item)} disabled={busy === item.id}>
-            {item.status === 'WITHDRAWING' && <span className="ribbon">вывод</span>}
-            {item.status === 'OWNED' && Date.now() - new Date(item.createdAt).getTime() < 86_400_000 && <span className="ribbon ribbon-green">новый</span>}
-            <PrizeImage prize={item.prize} size={86} className="mx-auto !rounded-[10px]" />
+          <button key={item.id} type="button" className="gcard" style={backdropVars(item.prize.slug)} onClick={() => item.status === 'OWNED' && setPicked(item)} disabled={busy === item.id}>
+            {item.status === 'OWNED' && Date.now() - new Date(item.createdAt).getTime() < 86_400_000 && <span className="ribbon">новый</span>}
+            <PrizeImage prize={item.prize} size={86} />
             <span className="nm">{item.prize.name}</span>
-            {item.status === 'WITHDRAWING' ? <span className="price !bg-[var(--btn-tint)] !text-[var(--link)]">в пути</span> : <span className="price"><StarIcon size={13} />{item.prize.coinValue}</span>}
+            {item.status === 'WITHDRAWING' ? <span className="price price-white">в пути</span> : <span className="price"><StarIcon size={16} />{item.prize.coinValue}</span>}
           </button>
         ))}
       </div>
@@ -165,21 +157,21 @@ export function InventoryScreen() {
           const name = offer?.name ?? prize?.name;
           const price = offer?.price ?? prize?.coinValue ?? 0;
           return (
-            <div key={key} className="gcard">
-              {offer?.imageUrl ? <img className="mx-auto h-16 w-16 object-contain" src={offer.imageUrl} alt="" />
-                : prize ? <PrizeImage prize={prize} size={64} className="mx-auto" />
-                : <span className="grid h-16 place-items-center text-[36px]" aria-hidden>{offer?.emoji ?? '🎁'}</span>}
+            <div key={key} className="gcard" style={backdropVars(prize?.slug ?? offer?.name)}>
+              {offer?.imageUrl ? <img className="sticker h-[66px] w-[66px]" src={offer.imageUrl} alt="" />
+                : prize ? <PrizeImage prize={prize} size={86} />
+                : <span className="grid h-[66px] place-items-center text-[40px]" aria-hidden>{offer?.emoji ?? '🎁'}</span>}
               <span className="nm">{name}</span>
-              {offer?.type && <span className="text-[12px] text-muted">{offer.type}</span>}
+              {offer?.type && <span className="mb-1 text-[12px] font-semibold">{offer.type}</span>}
               <GlassButton
                 size="sm"
                 variant="gold"
-                className="mt-2 w-full !min-h-[44px] !gap-1 !px-2 !text-[14px]"
+                className="mt-auto w-full !gap-1 !px-1 !text-[16px]"
                 disabled={busy !== null || coins < price || price <= 0}
                 onClick={() => offer ? buyOffer(offer) : prize && takeForCoins(prize)}
                 aria-label={`Купить «${name}» за ${price} звёзд с баланса`}
               >
-                Купить <StarIcon size={13} />{price}
+                <StarIcon size={18} />{price}
               </GlassButton>
             </div>
           );
@@ -189,13 +181,13 @@ export function InventoryScreen() {
       <GlassModal open={Boolean(picked)} onClose={() => setPicked(null)} title={picked?.prize.name ?? 'Подарок'}>
         {picked && (
           <div className="text-center">
-            <PrizeImage prize={picked.prize} size={120} glow className="mx-auto" />
+            <PrizeImage prize={picked.prize} size={170} glow className="mx-auto" />
               {picked.prize.nft && <NftAttrs nft={picked.prize.nft} className="mt-3" />}
-            <p className="mt-3 text-[14px] text-muted">{picked.prize.withdrawable ? 'Подарок придёт в Telegram после обработки заявки. Проверьте, что в настройках приватности разрешены подарки.' : 'Вывод этого подарка сейчас выключен.'}</p>
+            <p className="mt-4 text-[15px] text-muted">{picked.prize.withdrawable ? 'Подарок придёт в Telegram после обработки заявки. Проверьте, что в настройках приватности разрешены подарки.' : 'Вывод этого подарка сейчас выключен.'}</p>
             {me?.ui.contactUsername && picked.prize.withdrawable && <ClaimNote me={me} textKey="withdraw.claim" />}
             <div className="mt-4 grid gap-2">
               {picked.prize.withdrawable && <GlassButton variant="gold" onClick={() => withdraw(picked)}><PaperPlaneTilt size={18} weight="fill" />Отправить себе в Telegram</GlassButton>}
-              {picked.prize.coinValue > 0 && <GlassButton variant="tint" onClick={() => exchangeCoins(picked)}><StarIcon size={16} />Обменять на {picked.prize.coinValue} {plural(picked.prize.coinValue, 'звезду', 'звезды', 'звёзд')}</GlassButton>}
+              {picked.prize.coinValue > 0 && <GlassButton variant="tint" onClick={() => exchangeCoins(picked)}><StarIcon size={19} />Обменять на {picked.prize.coinValue} {plural(picked.prize.coinValue, 'звезду', 'звезды', 'звёзд')}</GlassButton>}
             </div>
           </div>
         )}

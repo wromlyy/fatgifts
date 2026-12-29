@@ -23,9 +23,9 @@ export function CountUp({ value, className, duration = 0.7 }: { value: number; c
 export function Progress({ value, max, label, tone = 'gold' }: { value: number; max: number; label: string; tone?: 'gold' | 'ice' }) {
   const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
   return (
-    <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(value, max)} className="h-1.5 w-full overflow-hidden rounded-full bg-[#3a3a3c]">
+    <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(value, max)} className="h-3 w-full overflow-hidden rounded-full bg-[var(--track)]">
       <motion.div
-        className={`h-full origin-left rounded-full ${tone === 'gold' ? 'bg-[#3390ec]' : 'bg-[#5ac8fa]'}`}
+        className={`h-full origin-left rounded-full ${tone === 'gold' ? 'bg-[#ffc91f]' : 'bg-[#2fbf62]'}`}
         initial={{ scaleX: 0 }}
         animate={{ scaleX: ratio }}
         transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
@@ -44,8 +44,10 @@ export const itemVariants = {
   show: { opacity: 1, y: 0, transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] } },
 };
 
+const COLORS = ['#ffd021', '#ffffff', '#ff5c8a', '#46d37c', '#1f58e6'];
+
 /**
- * Золотые частицы на canvas для модалки выигрыша. Один rAF-цикл, пул частиц,
+ * Конфетти на canvas для модалки выигрыша. Один rAF-цикл, пул частиц,
  * DPR ограничен 2, остановка через 1.8 с. При reduced motion не рисуется.
  */
 export function GoldBurst({ play }: { play: boolean }) {
@@ -89,10 +91,13 @@ export function GoldBurst({ play }: { play: boolean }) {
         const x = px[i] + vx[i] * k * 0.9;
         const y = py[i] + vy[i] * k * 0.9 + 0.09 * k * k;
         ctx.globalAlpha = alpha;
-        ctx.fillStyle = hue[i] > 0.66 ? '#3390EC' : hue[i] > 0.33 ? '#5AC8FA' : '#FFC93C';
-        ctx.beginPath();
-        ctx.arc(x, y, sz[i], 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = COLORS[Math.floor(hue[i] * COLORS.length)];
+        const s = sz[i] * 2.4;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(hue[i] * 6 + k * 0.05);
+        ctx.fillRect(-s / 2, -s, s, s * (i % 2 ? 1 : 1.8));
+        ctx.restore();
       }
       if (e < 1.8) raf = requestAnimationFrame(frame);
     };

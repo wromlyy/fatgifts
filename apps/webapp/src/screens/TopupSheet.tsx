@@ -107,7 +107,7 @@ function TopupForm({ onDone }: { onDone(): void }) {
     return (
       <div className="pb-1 text-center" role="status">
         <StarIcon size={64} className="float mx-auto" />
-        <p className="mt-3 text-[19px] font-semibold">Ждём оплату</p>
+        <p className="fatter mt-4 text-[26px]">Ждём оплату</p>
         <p className="mt-1 text-[15px] text-muted">{waiting.spins ? 'Крутки' : 'Звёзды'} придут сами, даже если закрыть это окно. Счёт действует час.</p>
         <GlassButton variant="gold" size="lg" className="mt-5 w-full" onClick={() => openTgLink(waiting.link)}>Открыть счёт</GlassButton>
         <GlassButton variant="ghost" className="mt-1 w-full" onClick={() => setWaiting(undefined)}>Выбрать другой способ</GlassButton>
@@ -115,7 +115,8 @@ function TopupForm({ onDone }: { onDone(): void }) {
     );
   }
 
-  const chip = (on: boolean) => `min-h-[44px] rounded-[12px] px-2 text-[15px] font-semibold ${on ? 'bg-[#153766] text-[var(--link)]' : 'bg-[#2c2c2e]'}`;
+  const chip = (on: boolean) => `min-h-[48px] rounded-[17px] px-2 text-[15px] font-bold ${on ? 'bg-[#1f58e6] text-white shadow-[inset_0_-4px_0_#123fb3]' : 'bg-[var(--section)]'}`;
+  const tile = (on: boolean) => `fat flex flex-col items-center gap-1.5 rounded-[24px] pb-3.5 pt-3 text-[20px] ${on ? 'bg-[#ffd021] text-[#3b2300] shadow-[inset_0_-5px_0_#e79b00]' : 'bg-[var(--section)] shadow-[inset_0_-5px_0_#d2dbed]'}`;
   return (
     <>
       <div className="seg-ctl mb-3" role="tablist" aria-label="Что купить">
@@ -123,7 +124,7 @@ function TopupForm({ onDone }: { onDone(): void }) {
         <button type="button" role="tab" aria-pressed={spins} aria-selected={spins} disabled={busy} onClick={() => setTopup('spins')}>Премиум-крутки</button>
       </div>
       {m && m.providers.length > 0 && (
-        <div className="mb-3 grid grid-cols-2 gap-2" role="group" aria-label="Способ оплаты">
+        <div className="mb-3 grid gap-2" style={{ gridTemplateColumns: `1.5fr repeat(${m.providers.length}, 1fr)` }} role="group" aria-label="Способ оплаты">
           {(['stars', ...m.providers] as Method[]).map((id) => (
             <button key={id} type="button" aria-pressed={method === id} className={chip(method === id)} onClick={() => { haptic.tick(); setMethod(id); }}>
               {id === 'stars' ? 'Telegram Stars' : TITLES[id]}
@@ -133,22 +134,22 @@ function TopupForm({ onDone }: { onDone(): void }) {
       )}
       {crypto && method !== 'wallet' && (
         <div className="seg-ctl mb-3" role="group" aria-label="Монета">
-          <button type="button" aria-pressed={gram} onClick={() => setGram(true)}>Gram{!spins && crypto.gramBonusPercent > 0 && <span className="text-[#5fdc7e]"> +{crypto.gramBonusPercent}%</span>}</button>
+          <button type="button" aria-pressed={gram} onClick={() => setGram(true)}>Gram{!spins && crypto.gramBonusPercent > 0 && <span className="text-success"> +{crypto.gramBonusPercent}%</span>}</button>
           <button type="button" aria-pressed={!gram} onClick={() => setGram(false)}>USDT</button>
         </div>
       )}
       {spins ? (
         <>
-          <ul className="section !bg-[#2c2c2e]">
+          <ul className="grid gap-2">
             {packages.map((p) => {
               const total = p.spins + p.bonusSpins;
               const on = pack?.id === p.id;
               return (
                 <li key={p.id}>
-                  <button type="button" aria-pressed={on} disabled={!fits(p.priceStars)} onClick={() => { haptic.tick(); setPicked(p.id); }} className={`cell w-full text-left disabled:opacity-40 ${on ? 'bg-[rgba(51,144,236,0.14)]' : ''}`} style={{ gridTemplateColumns: '1fr auto' }}>
+                  <button type="button" aria-pressed={on} disabled={!fits(p.priceStars)} onClick={() => { haptic.tick(); setPicked(p.id); }} className={`cell w-full rounded-[20px] text-left disabled:opacity-40 ${on ? 'bg-[#ffd021] text-[#3b2300] shadow-[inset_0_-5px_0_#e79b00]' : 'bg-[var(--section)] shadow-[inset_0_-5px_0_#d2dbed]'}`} style={{ gridTemplateColumns: '1fr auto' }}>
                     <span className="t font-semibold">{total} {plural(total, 'премиум-крутка', 'премиум-крутки', 'премиум-круток')}{p.coins > 0 && ` + ${fmt(p.coins)} ★`}</span>
-                    <span className="inline-flex items-center gap-1 font-semibold">
-                      {crypto ? `${cryptoTopup(crypto, p.priceStars, false).usd.replace('.', ',')} $` : <><StarIcon size={15} />{fmt(p.priceStars)}</>}
+                    <span className="fat inline-flex items-center gap-1 text-[18px]">
+                      {crypto ? `${cryptoTopup(crypto, p.priceStars, false).usd.replace('.', ',')} $` : <><StarIcon size={19} />{fmt(p.priceStars)}</>}
                     </span>
                   </button>
                 </li>
@@ -162,15 +163,16 @@ function TopupForm({ onDone }: { onDone(): void }) {
         </>
       ) : (
       <>
-      <label className="flex items-center gap-2 rounded-[14px] bg-[#2c2c2e] px-4">
-        <StarIcon size={24} />
-        <input className="min-h-[54px] w-full min-w-0 bg-transparent text-[22px] font-bold outline-none" inputMode="numeric" aria-label="Сколько звёзд" placeholder="Сколько звёзд" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, '').slice(0, 7))} />
-      </label>
-      <div className="mt-2 grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2.5">
         {PRESETS.map((n) => (
-          <button key={n} type="button" aria-pressed={stars === n} onClick={() => setAmount(String(n))} className={chip(stars === n)}>{fmt(n)} ★</button>
+          <button key={n} type="button" aria-pressed={stars === n} onClick={() => setAmount(String(n))} className={tile(stars === n)}><StarIcon size={32} />{fmt(n)}</button>
         ))}
       </div>
+      <label className="mt-2.5 flex items-center gap-2 rounded-[22px] bg-[var(--section)] px-4">
+        <StarIcon size={26} />
+        <input className="fat min-h-[56px] w-full min-w-0 bg-transparent text-[22px] outline-none" inputMode="numeric" aria-label="Сколько звёзд" placeholder="Сколько звёзд" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, '').slice(0, 7))} />
+        <span className="shrink-0 text-[14px] text-muted">своя сумма</span>
+      </label>
       </>
       )}
       {valid && !spins && (

@@ -1,5 +1,5 @@
 import { GamesScreen } from './screens/GamesScreen';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { WarningCircle } from '@phosphor-icons/react';
 import { GlassTabBar } from './ui/TabBar';
@@ -13,11 +13,14 @@ import { TopupSheet } from './screens/TopupSheet';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { CaptchaModal, ChannelGateSheet } from './screens/Guards';
 import { login, ApiError } from './lib/api';
-import { askWriteAccess } from './lib/tg';
+import { askWriteAccess, setChrome } from './lib/tg';
 import { queryClient, setMe, useGiveaways, useMe, useTasks } from './hooks';
 import { errorText, useApp } from './store';
 
 const SCREENS = { games: GamesScreen, wheel: WheelScreen, giveaways: GiveawaysScreen, tasks: TasksScreen, friends: FriendsScreen, inventory: InventoryScreen, profile: ProfileScreen } as const;
+
+/** Основной цвет вкладки (--b из styles.css) — для шапки Telegram. */
+const CHROME: Record<keyof typeof SCREENS, string> = { wheel: '#1f58e6', games: '#d6226e', giveaways: '#7535ea', tasks: '#0b8743', friends: '#0a7dab', inventory: '#d04a12', profile: '#40527f' };
 
 type Boot = { state: 'loading' } | { state: 'ready' } | { state: 'error'; message: string; banned?: boolean };
 
@@ -30,6 +33,12 @@ export function App() {
   const reduce = useReducedMotion();
   const ready = boot.state === 'ready';
   const me = useMe(ready);
+
+  // Цвет вкладки: переменные в styles.css выбираются по data-tone.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.tone = tab;
+    setChrome(CHROME[tab]);
+  }, [tab]);
 
   const start = async () => {
     setBoot({ state: 'loading' });
@@ -82,11 +91,11 @@ export function App() {
     <>
       <div className="wall" aria-hidden />
       <Toasts />
-      <main className={`relative z-10 mx-auto w-full max-w-[540px] px-4${tab === 'games' ? ' main-wide' : ''}`} style={{ paddingTop: 'calc(var(--safe-top) + 12px)', paddingBottom: showTabs ? 'calc(var(--safe-bottom) + 96px)' : 'calc(var(--safe-bottom) + 24px)' }}>
+      <main className={`relative z-10 mx-auto w-full max-w-[540px] px-4${tab === 'games' ? ' main-wide' : ''}`} style={{ paddingTop: 'calc(var(--safe-top) + 12px)', paddingBottom: showTabs ? 'calc(var(--safe-bottom) + 108px)' : 'calc(var(--safe-bottom) + 24px)' }}>
         {boot.state === 'error' ? (
           <GlassCard className="mt-16 px-5 py-6 text-center">
             <WarningCircle size={40} weight="fill" className="mx-auto text-[var(--link)]" aria-hidden />
-            <h1 className="mt-3 text-[20px] font-bold">{boot.banned ? 'Доступ ограничен' : 'Не удалось войти'}</h1>
+            <h1 className="fatter mt-3 text-[22px]">{boot.banned ? 'Доступ ограничен' : 'Не удалось войти'}</h1>
             <p className="mt-2 text-muted">{boot.message}</p>
             {!boot.banned && (
               <GlassButton variant="gold" className="mt-5 w-full" onClick={start}>
@@ -96,7 +105,7 @@ export function App() {
           </GlassCard>
         ) : maintenance ? (
           <GlassCard className="mt-16 px-5 py-6 text-center">
-            <h1 className="text-[20px] font-bold">Технические работы</h1>
+            <h1 className="fatter text-[22px]">Технические работы</h1>
             <p className="mt-2 text-muted">{me.data?.maintenance.message}</p>
           </GlassCard>
         ) : (
@@ -159,7 +168,7 @@ function Toasts() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 400, damping: 34 }}
-            className={`glass-blur max-w-[440px] rounded-full px-4 py-2.5 text-[14px] font-semibold ${t.tone === 'error' ? 'text-danger' : t.tone === 'success' ? 'text-[#5fdc7e]' : 'text-ink'}`}
+            className={`toast toast-${t.tone} max-w-[440px] rounded-[22px] px-5 pb-3 pt-2.5 text-[15px] font-semibold`}
           >
             {t.text}
           </motion.div>

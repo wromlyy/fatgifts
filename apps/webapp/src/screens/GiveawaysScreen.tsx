@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, CheckCircle, Megaphone, ShareNetwork, ShieldCheck, Trophy, UsersThree } from '@phosphor-icons/react';
 import type { GiveawayDetailDto, GiveawayDto, GiveawayJoinResultDto, GiveawayPrizeDto } from '@fw/shared';
 import { GlassButton, Skeleton } from '../ui/glass';
-import { EmptyState, NftAttrs, PrizeImage, ScreenHeader, StarIcon } from '../ui/common';
+import { EmptyState, NftAttrs, PrizeImage, ScreenHeader, StarIcon, backdropVars } from '../ui/common';
 import { setMe, useGiveaway, useGiveaways, useMe, useNow } from '../hooks';
 import { ApiError, get, post, randomKey } from '../lib/api';
 import { haptic, openInvoice, openTgLink, tg } from '../lib/tg';
@@ -19,8 +19,8 @@ const plainTitle = (html: string) => tgPlainText(parseTgHtml(html));
 /** Иконка приза: подарок из каталога, премиум-эмодзи произвольного приза, иначе — подарок/звезда. */
 function PrizeIcon({ p, size }: { p: { prize: GiveawayPrizeDto['prize']; customName: string | null; customEmojiId: string | null; coins: number }; size: number }) {
   if (p.prize && !p.customName && !p.customEmojiId) return <PrizeImage prize={p.prize} size={size} />;
-  if (p.customEmojiId) return <span className="grid shrink-0 place-items-center rounded-[12px] bg-[rgba(51,144,236,0.16)]" style={{ width: size, height: size }}><TgEmoji id={p.customEmojiId} alt="🎁" size={size * 0.66} /></span>;
-  if (p.customName) return <span className="grid shrink-0 place-items-center rounded-[12px] bg-[rgba(51,144,236,0.16)]" style={{ width: size, height: size, fontSize: size * 0.5 }} aria-hidden>🎁</span>;
+  if (p.customEmojiId) return <span className="grid shrink-0 place-items-center rounded-[28%] bg-[var(--section-2)]" style={{ width: size, height: size }}><TgEmoji id={p.customEmojiId} alt="🎁" size={size * 0.66} /></span>;
+  if (p.customName) return <span className="grid shrink-0 place-items-center rounded-[28%] bg-[var(--section-2)]" style={{ width: size, height: size, fontSize: size * 0.5 }} aria-hidden>🎁</span>;
   return <span className="grid shrink-0 place-items-center" style={{ width: size, height: size }}><StarIcon size={size * 0.68} /></span>;
 }
 
@@ -42,8 +42,8 @@ function GiveawayList() {
     <>
       <ScreenHeader title="Розыгрыши" coins={me?.coins} />
       <div className="seg-ctl mb-3" role="group" aria-label="Фильтр розыгрышей">
-        <button type="button" aria-pressed={filter === 'active'} onClick={() => setFilter('active')}>Активные{counts.active ? ` · ${counts.active}` : ''}</button>
-        <button type="button" aria-pressed={filter === 'mine'} onClick={() => setFilter('mine')}>Мои{counts.mine ? ` · ${counts.mine}` : ''}</button>
+        <button type="button" aria-pressed={filter === 'active'} onClick={() => setFilter('active')}>Активные{counts.active ? ` ${counts.active}` : ''}</button>
+        <button type="button" aria-pressed={filter === 'mine'} onClick={() => setFilter('mine')}>Мои{counts.mine ? ` ${counts.mine}` : ''}</button>
         <button type="button" aria-pressed={filter === 'done'} onClick={() => setFilter('done')}>Итоги</button>
       </div>
       {list.isLoading && <Skeleton className="h-[300px] w-full" />}
@@ -65,13 +65,13 @@ export function ConditionChips({ g, small }: { g: Pick<GiveawayDto, 'conditions'
   return (
     <div className="flex flex-wrap gap-1.5">
       {c.fee ? (
-        <span className={`cond cond-fee ${cls}`}><StarIcon size={12} />{c.fee.amount}{c.fee.currency === 'COINS' ? ' звёзд' : ' Stars'}</span>
+        <span className={`cond ${cls}`}><StarIcon size={12} />{c.fee.amount}{c.fee.currency === 'COINS' ? ' звёзд' : ' Stars'}</span>
       ) : (
-        <span className={`cond cond-free ${cls}`}><Check size={13} weight="bold" />Бесплатно</span>
+        <span className={`cond ${cls}`}><Check size={13} weight="bold" />Бесплатно</span>
       )}
-      {c.channels.slice(0, 2).map((ch) => <span key={ch.chatId} className={`cond cond-sub ${cls}`}><Megaphone size={13} />{ch.chatId.startsWith('@') ? ch.chatId : ch.title}</span>)}
-      {c.channels.length > 2 && <span className={`cond cond-sub ${cls}`}>+{c.channels.length - 2}</span>}
-      {c.inviteFriends > 0 && <span className={`cond cond-ref ${cls}`}><UsersThree size={13} />{c.inviteFriends} {plural(c.inviteFriends, 'друг', 'друга', 'друзей')}</span>}
+      {c.channels.slice(0, 2).map((ch) => <span key={ch.chatId} className={`cond ${cls}`}><Megaphone size={13} />{ch.chatId.startsWith('@') ? ch.chatId : ch.title}</span>)}
+      {c.channels.length > 2 && <span className={`cond ${cls}`}>+{c.channels.length - 2}</span>}
+      {c.inviteFriends > 0 && <span className={`cond ${cls}`}><UsersThree size={13} />{c.inviteFriends} {plural(c.inviteFriends, 'друг', 'друга', 'друзей')}</span>}
       {c.spins > 0 && <span className={`cond ${cls}`}>{c.spins} {plural(c.spins, 'прокрут', 'прокрута', 'прокрутов')}</span>}
     </div>
   );
@@ -88,7 +88,7 @@ function Media({ g, height, autoPlay = true }: { g: Pick<GiveawayDto, 'mediaUrl'
     return <div className="gw-media" style={{ height }}><img src={poster} alt={plainTitle(g.title)} loading="lazy" /></div>;
   }
   return (
-    <div className="gw-media" style={{ height }}>
+    <div className="gw-media" style={{ height, ...(top ? backdropVars(top.slug) : {}) }}>
       {g.mediaUrl && (g.mediaType === 'VIDEO' || isMp4(g.mediaUrl)) ? (
         <video src={g.mediaUrl} poster={poster} autoPlay={autoPlay} muted loop playsInline preload="metadata" aria-label={plainTitle(g.title)} />
       ) : g.mediaUrl ? (
@@ -97,7 +97,7 @@ function Media({ g, height, autoPlay = true }: { g: Pick<GiveawayDto, 'mediaUrl'
         <div className="absolute inset-0 grid place-items-center"><TgEmoji id={g.prizes[0].customEmojiId} alt="🎁" size={height * 0.62} /></div>
       ) : top ? (
         <div className="absolute inset-0 grid place-items-center">
-          <img src={top.imageUrl} alt={top.name} className="gift-img float" style={{ width: height * 0.62, height: height * 0.62 }} />
+          <img src={top.imageUrl} alt={top.name} className="sticker-big" style={{ width: height * 0.74, height: height * 0.74 }} />
         </div>
       ) : (
         <div className="absolute inset-0 grid place-items-center text-white/80"><Trophy size={height * 0.4} weight="fill" /></div>
@@ -109,29 +109,29 @@ function Media({ g, height, autoPlay = true }: { g: Pick<GiveawayDto, 'mediaUrl'
 function statusBadge(g: GiveawayDto, now: number) {
   if (g.status === 'FINISHED') return 'Итоги подведены';
   if (g.status === 'SCHEDULED') return g.startsAt ? `Старт ${new Date(g.startsAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Скоро';
-  if (g.finishMode === 'PARTICIPANTS' && g.maxParticipants) return `Идёт · ${g.entriesCount}/${g.maxParticipants}`;
+  if (g.finishMode === 'PARTICIPANTS' && g.maxParticipants) return `${g.entriesCount} из ${g.maxParticipants}`;
   if (!g.endsAt) return 'Идёт';
   const left = new Date(g.endsAt).getTime() - now;
   const d = Math.floor(left / 86_400_000), h = Math.floor(left / 3_600_000) % 24, m = Math.floor(left / 60_000) % 60;
-  return left <= 0 ? 'Подводим итоги' : `Идёт · ${d > 0 ? `${d} д ${h} ч` : h > 0 ? `${h} ч ${m} мин` : `${m} мин`}`;
+  return left <= 0 ? 'Подводим итоги' : `${d > 0 ? `${d} д ${h} ч` : h > 0 ? `${h} ч ${m} мин` : `${m} мин`}`;
 }
 
 function FeaturedCard({ g, onOpen }: { g: GiveawayDto; onOpen(): void }) {
   const now = useNow(30_000);
   return (
-    <button type="button" onClick={onOpen} className="section block w-full text-left">
+    <button type="button" onClick={onOpen} className="paper framed mx-[5px] mb-1 mt-[5px] block w-[calc(100%-10px)] text-left">
       <div className="relative">
-        <Media g={g} height={176} />
+        <Media g={g} height={196} />
         {g.mediaType === 'GIF' && <span className="gw-badge left-2.5">GIF</span>}
-        <span className="gw-badge right-2.5">{g.status === 'ACTIVE' && <span className="live-dot !shadow-none" />}{statusBadge(g, now)}</span>
+        <span className="gw-badge right-2.5">{g.status === 'ACTIVE' && <span className="live-dot" />}{statusBadge(g, now)}</span>
       </div>
-      <div className="p-4">
-        <h3 className="text-[19px] font-bold leading-tight">{renderRich(g.title)}</h3>
+      <div className="px-4 pb-4 pt-3.5">
+        <h3 className="fatter text-[23px]">{renderRich(g.title)}</h3>
         <PrizeLine prizes={g.prizes} winners={g.winnersCount} />
         <div className="mt-3"><ConditionChips g={g} /></div>
         <div className="mt-3.5 flex items-center gap-2.5">
-          <span className="text-[13px] leading-tight text-muted"><b className="block text-[15px] text-ink tabular">{g.entriesCount.toLocaleString('ru-RU')}</b>{plural(g.entriesCount, 'участник', 'участника', 'участников')}</span>
-          {g.joined ? <span className="pill pill-green ml-auto !py-1.5 !text-[14px]"><CheckCircle size={15} weight="fill" />Вы участвуете</span> : <span className="btn btn-primary ml-auto min-h-[44px] rounded-full px-4 text-[15px]">Участвовать</span>}
+          <span className="text-[13px] leading-tight text-muted"><b className="block fat text-[17px] text-ink tabular">{g.entriesCount.toLocaleString('ru-RU')}</b>{plural(g.entriesCount, 'участник', 'участника', 'участников')}</span>
+          {g.joined ? <span className="pill pill-green ml-auto !py-1.5 !text-[14px]"><CheckCircle size={15} weight="fill" />Вы участвуете</span> : <span className="btn btn-primary btn-sm ml-auto min-h-[48px] px-5 text-[17px]">Участвовать</span>}
         </div>
       </div>
     </button>
@@ -143,13 +143,12 @@ function PrizeLine({ prizes, winners }: { prizes: GiveawayPrizeDto[]; winners: n
     <p className="mt-1 flex flex-wrap items-center gap-x-1 text-[14px] text-muted">
       {prizes.slice(0, 3).map((p, i) => (
         <span key={`${p.placeFrom}-${i}`} className="inline-flex items-center gap-1">
-          {i > 0 && <span>,</span>}
           {p.customEmojiId && <TgEmoji id={p.customEmojiId} alt="🎁" size="1.15em" />}
-          <span>{p.name}{p.placeTo > p.placeFrom ? ` ×${p.placeTo - p.placeFrom + 1}` : ''}</span>
+          <span>{p.name}{p.placeTo > p.placeFrom ? ` ×${p.placeTo - p.placeFrom + 1}` : ''},</span>
         </span>
       ))}
       {prizes.length > 3 && <span>…</span>}
-      <span>· {winners} {plural(winners, 'победитель', 'победителя', 'победителей')}</span>
+      <span>{winners} {plural(winners, 'победитель', 'победителя', 'победителей')}</span>
     </p>
   );
 }
@@ -158,15 +157,15 @@ function RowCard({ g, onOpen }: { g: GiveawayDto; onOpen(): void }) {
   const now = useNow(30_000);
   const top = g.prizes[0];
   return (
-    <button type="button" onClick={onOpen} className="section grid w-full grid-cols-[64px_1fr] items-center gap-3 p-2.5 pr-3 text-left">
-      <div className="overflow-hidden rounded-[12px]">
-        {g.nft?.posterUrl ? <img src={g.nft.posterUrl} alt="" className="h-16 w-16 object-cover" /> : g.mediaUrl && g.mediaType !== 'VIDEO' && !isMp4(g.mediaUrl) ? <img src={g.mediaUrl} alt="" className="h-16 w-16 object-cover" /> : top ? <PrizeIcon p={top} size={64} /> : <div className="grid h-16 w-16 place-items-center bg-[#2c2c2e]"><StarIcon size={30} /></div>}
+    <button type="button" onClick={onOpen} className="section grid w-full grid-cols-[76px_1fr] items-center gap-3 p-2.5 pr-3.5 text-left">
+      <div className="overflow-hidden rounded-[22px]">
+        {g.nft?.posterUrl ? <img src={g.nft.posterUrl} alt="" className="h-[76px] w-[76px] object-cover" /> : g.mediaUrl && g.mediaType !== 'VIDEO' && !isMp4(g.mediaUrl) ? <img src={g.mediaUrl} alt="" className="h-[76px] w-[76px] object-cover" /> : top ? <PrizeIcon p={top} size={76} /> : <div className="grid h-[76px] w-[76px] place-items-center bg-[var(--section-2)]"><StarIcon size={30} /></div>}
       </div>
       <div className="min-w-0">
-        <div className="truncate text-[16px] font-semibold">{renderRich(g.title)}</div>
+        <div className="fat truncate text-[17px]">{renderRich(g.title)}</div>
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
           {statusBadge(g, now)}
-          {g.joined && <span className="inline-flex items-center gap-1 font-semibold text-[#34c759]"><Check size={13} weight="bold" />{g.myPlace ? `место ${g.myPlace}` : 'вы участвуете'}</span>}
+          {g.joined && <span className="inline-flex items-center gap-1 font-semibold text-success"><Check size={13} weight="bold" />{g.myPlace ? `место ${g.myPlace}` : 'вы участвуете'}</span>}
         </div>
         <div className="mt-1.5"><ConditionChips g={g} small /></div>
       </div>
@@ -309,22 +308,19 @@ function GiveawayDetail({ id }: { id: string }) {
   return (
     <div style={{ paddingBottom: open_ && !g.joined ? 96 : 0 }}>
       <BackLink onBack={() => open(null)} />
-      <div className="section">
-        <div className="relative">
-          <Media g={g} height={240} />
-          <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/85 to-transparent" aria-hidden />
-          <h2 className="absolute inset-x-4 bottom-3 text-[24px] font-extrabold leading-tight tracking-tight">{renderRich(g.title)}</h2>
-        </div>
+      <div className="framed mx-[5px]">
+        <Media g={g} height={230} />
       </div>
+      <h1 className="fatter mt-5 px-1 text-center text-[29px]">{renderRich(g.title)}</h1>
 
       {g.status === 'FINISHED' ? <Results g={g} /> : <Countdown g={g} />}
 
       <div className="sec-hd"><h2>Призы</h2><span>{g.winnersCount} {plural(g.winnersCount, 'победитель', 'победителя', 'победителей')}</span></div>
       <div className="section">
         {g.prizes.map((p) => (
-          <div key={p.placeFrom} className="cell" style={{ gridTemplateColumns: 'auto 44px 1fr auto' }}>
+          <div key={p.placeFrom} className="cell" style={{ gridTemplateColumns: 'auto 46px 1fr auto' }}>
             <span className={`place${p.placeFrom <= 3 ? ` place-${p.placeFrom}` : ''}`}>{p.placeTo > p.placeFrom ? `${p.placeFrom}–${p.placeTo}` : p.placeFrom}</span>
-            <PrizeIcon p={p} size={44} />
+            <PrizeIcon p={p} size={46} />
             <span><span className="t">{p.customName ?? (p.prize ? p.prize.name : `${p.coins} звёзд на баланс`)}</span><span className="s">{p.placeTo - p.placeFrom + 1} {plural(p.placeTo - p.placeFrom + 1, 'победитель', 'победителя', 'победителей')}</span></span>
             {p.prize && p.prize.coinValue > 0 && <span className="inline-flex items-center gap-1 text-[14px] font-semibold text-[var(--star-text)]"><StarIcon size={13} />{p.prize.coinValue}</span>}
               {p.prize?.nft && !p.customName && <NftAttrs nft={p.prize.nft} className="col-span-full mt-1" />}
@@ -336,25 +332,25 @@ function GiveawayDetail({ id }: { id: string }) {
         <>
           <div className="sec-hd" id="gw-conds"><h2>Условия</h2><span>{done} из {g.checks.length}</span></div>
           <div className="section">
-            <div className="mx-4 mb-1 mt-3.5 h-1 overflow-hidden rounded bg-[#3a3a3c]" role="progressbar" aria-valuemin={0} aria-valuemax={g.checks.length} aria-valuenow={done} aria-label="Выполнено условий">
-              <i className="block h-full rounded bg-[#34c759]" style={{ width: `${(done / g.checks.length) * 100}%` }} />
+            <div className="bar mx-4 mb-1 mt-4" role="progressbar" aria-valuemin={0} aria-valuemax={g.checks.length} aria-valuenow={done} aria-label="Выполнено условий">
+              <i style={{ width: `${(done / g.checks.length) * 100}%` }} />
             </div>
             {g.checks.map((c, i) => (
-              <div key={`${c.key}-${i}`} className="cell" style={{ gridTemplateColumns: '30px 1fr auto' }}>
-                <span className={`ck-st ${c.done ? 'ck-done' : ''}`}>{c.done && <Check size={14} weight="bold" />}</span>
+              <div key={`${c.key}-${i}`} className="cell" style={{ gridTemplateColumns: '32px 1fr auto' }}>
+                <span className={`ck-st ${c.done ? 'ck-done' : ''}`}>{c.done && <Check size={18} weight="bold" />}</span>
                 <span>
                   <span className={`t ${c.done ? 'text-muted' : ''}`}>{c.title}</span>
-                  {(c.hint || c.target) && <span className="s">{c.target ? `${c.progress ?? 0} из ${c.target}` : ''}{c.target && c.hint ? ' · ' : ''}{!c.done ? c.hint : ''}</span>}
+                  {(c.hint || c.target) && <span className="s">{c.target ? `${c.progress ?? 0} из ${c.target}` : ''}{c.target && c.hint && !c.done ? ', ' : ''}{!c.done ? c.hint : ''}</span>}
                 </span>
                 {c.key === 'channel' && !c.done && c.link ? (
-                  <button type="button" className="btn btn-tint min-h-[44px] rounded-full px-4 text-[15px]" onClick={() => openTgLink(c.link!)}>Открыть</button>
+                  <button type="button" className="btn btn-tint btn-sm min-h-[44px] px-4 text-[15px]" onClick={() => openTgLink(c.link!)}>Открыть</button>
                 ) : c.key === 'fee' && fee ? (
                   <span className="inline-flex items-center gap-1 font-semibold text-[var(--star-text)]"><StarIcon size={15} />{fee.amount}</span>
                 ) : <span />}
               </div>
             ))}
           </div>
-          <button type="button" onClick={recheck} disabled={checking} className="mx-auto mt-2 flex min-h-[44px] items-center gap-1.5 text-[15px] text-[var(--link)]">
+          <button type="button" onClick={recheck} disabled={checking} className="mx-auto mt-2 flex min-h-[44px] items-center gap-1.5 text-[15px] font-semibold text-[var(--link)]">
             {checking ? 'Проверяем…' : 'Проверить выполнение'}
           </button>
         </>
@@ -362,8 +358,8 @@ function GiveawayDetail({ id }: { id: string }) {
 
       {g.joined && g.status !== 'FINISHED' && (
         <div className="section mt-3 flex items-center gap-3 p-4">
-          <span className="sq sq-green"><CheckCircle size={20} weight="fill" /></span>
-          <span><b className="block">Вы участвуете · билет №{g.ticket}</b><span className="text-[14px] text-muted">Итоги придут сообщением от бота</span></span>
+          <span className="sq"><CheckCircle size={26} weight="fill" /></span>
+          <span><b className="block">Вы участвуете, билет №{g.ticket}</b><span className="text-[14px] text-muted">Итоги придут сообщением от бота</span></span>
         </div>
       )}
 
@@ -374,11 +370,11 @@ function GiveawayDetail({ id }: { id: string }) {
         </>
       )}
       <p className="foot-note flex items-start gap-1.5"><ShieldCheck size={15} className="mt-0.5 shrink-0" aria-hidden />Честный выбор: ключ розыгрыша зафиксирован до старта, после итогов его может проверить любой.</p>
-      <button type="button" onClick={share} className="mx-auto mt-2 flex min-h-[44px] items-center gap-1.5 text-[15px] text-[var(--link)]"><ShareNetwork size={16} />Поделиться</button>
+      <button type="button" onClick={share} className="mx-auto mt-2 flex min-h-[44px] items-center gap-1.5 text-[15px] font-semibold text-[var(--link)]"><ShareNetwork size={16} />Поделиться</button>
 
       {open_ && !g.joined && (
         <div className="fixed inset-x-0 z-40 mx-auto max-w-[540px] px-4" style={{ bottom: 'calc(var(--safe-bottom) + 12px)' }}>
-          <GlassButton variant="gold" size="lg" className="w-full shadow-[0_10px_30px_rgba(0,0,0,0.6)]" disabled={busy} onClick={primary}>
+          <GlassButton variant="gold" size="lg" className="w-full !shadow-[inset_0_3px_0_#fff2a6,inset_0_-5px_0_#e79b00,0_12px_30px_rgba(0,0,0,0.45)]" disabled={busy} onClick={primary}>
             {busy ? 'Подождите…' : !g.ready ? nextStepLabel(g) : fee ? <>Участвовать за <StarIcon size={17} /> {fee.amount}{fee.currency === 'COINS' ? ' звёзд' : ''}</> : 'Участвовать бесплатно'}
           </GlassButton>
         </div>
@@ -393,14 +389,14 @@ function nextStepLabel(g: GiveawayDetailDto): string {
   if (!next) return 'Участвовать';
   if (next.key === 'channel') return `Подписаться и участвовать`;
   if (next.key === 'captcha') return 'Пройти проверку';
-  if (next.key === 'friends') return `Пригласить друзей · ${next.progress ?? 0}/${next.target ?? 0}`;
-  if (next.key === 'spins') return `Сделать прокруты · ${next.progress ?? 0}/${next.target ?? 0}`;
+  if (next.key === 'friends') return `Пригласить друзей: ${next.progress ?? 0} из ${next.target ?? 0}`;
+  if (next.key === 'spins') return `Сделать прокруты: ${next.progress ?? 0} из ${next.target ?? 0}`;
   return 'Выполните условия';
 }
 
 function BackLink({ onBack }: { onBack(): void }) {
   return (
-    <button type="button" onClick={onBack} className="mb-2 flex min-h-[44px] items-center gap-1 text-[17px] text-[var(--link)]">
+    <button type="button" onClick={onBack} className="mb-2 flex min-h-[44px] items-center gap-1 text-[17px] font-semibold text-[var(--link)]">
       <ArrowLeft size={20} aria-hidden />Розыгрыши
     </button>
   );
@@ -412,7 +408,7 @@ function Countdown({ g }: { g: GiveawayDetailDto }) {
   if (!target || g.finishMode !== 'DATE') {
     return (
       <div className="section mt-3 px-4 py-3 text-[15px]">
-        {g.finishMode === 'PARTICIPANTS' && g.maxParticipants ? <>Итоги — когда соберётся <b>{g.maxParticipants}</b> участников · сейчас <b className="tabular">{g.entriesCount}</b></> : <>Участников: <b className="tabular">{g.entriesCount}</b>. Итоги подведёт администратор.</>}
+        {g.finishMode === 'PARTICIPANTS' && g.maxParticipants ? <>Итоги — когда соберётся <b>{g.maxParticipants}</b> участников, сейчас <b className="tabular">{g.entriesCount}</b></> : <>Участников: <b className="tabular">{g.entriesCount}</b>. Итоги подведёт администратор.</>}
       </div>
     );
   }
@@ -437,12 +433,12 @@ function Results({ g }: { g: GiveawayDetailDto }) {
   return (
     <>
       {mine && (
-        <div className="section mt-3 p-4 text-center" style={{ background: 'radial-gradient(circle at 50% 0%, rgba(52,199,89,0.35), transparent 70%), #1c1c1e' }}>
-          {mine.prize && !mine.customEmojiId && <PrizeImage prize={mine.prize} size={110} glow className="mx-auto" />}
+        <div className="paper mt-4 rounded-[32px] p-4 text-center">
+          {mine.prize && !mine.customEmojiId && <PrizeImage prize={mine.prize} size={150} glow className="mx-auto" />}
           {mine.prize?.nft && <NftAttrs nft={mine.prize.nft} className="mx-auto mt-2 max-w-[280px]" />}
           {(!mine.prize || mine.customEmojiId) && <span className="mx-auto grid h-[110px] w-[110px] place-items-center"><PrizeIcon p={mine} size={96} /></span>}
-          <p className="mt-2 text-[22px] font-bold">Вы выиграли: {mine.customName ?? (mine.prize ? mine.prize.name : `${mine.coins} звёзд`)}!</p>
-          <p className="text-[14px] text-[#e5e5ea]">Место {mine.place} · {mine.prize ? 'подарок уже в инвентаре' : mine.customName ? 'администратор свяжется с вами, чтобы передать приз' : 'звёзды на балансе'}</p>
+          <p className="fatter mt-3 text-[25px]">Вы выиграли: {mine.customName ?? (mine.prize ? mine.prize.name : `${mine.coins} звёзд`)}!</p>
+          <p className="mt-1 text-[14px] text-muted">Место {mine.place}, {mine.prize ? 'подарок уже в инвентаре' : mine.customName ? 'администратор свяжется с вами, чтобы передать приз' : 'звёзды на балансе'}</p>
           {mine.prize && <GlassButton variant="gold" className="mt-3 w-full" onClick={() => setTab('inventory')}>Открыть инвентарь</GlassButton>}
         </div>
       )}
@@ -450,7 +446,7 @@ function Results({ g }: { g: GiveawayDetailDto }) {
       <div className="section">
         {g.winners.length === 0 && <EmptyState title="Победителей нет" text="Никто не выполнил условия до конца" />}
         {g.winners.slice(0, 50).map((w) => (
-          <div key={w.place} className={`cell ${w.me ? 'bg-[rgba(52,199,89,0.1)]' : ''}`} style={{ gridTemplateColumns: 'auto 40px 1fr' }}>
+          <div key={w.place} className={`cell ${w.me ? 'bg-[var(--section-2)]' : ''}`} style={{ gridTemplateColumns: 'auto 40px 1fr' }}>
             <span className={`place${w.place <= 3 ? ` place-${w.place}` : ''}`}>{w.place}</span>
             <PrizeIcon p={w} size={40} />
             <span><span className="t">{w.me ? 'Вы' : w.maskedName}</span><span className="s">{w.customName ?? (w.prize ? w.prize.name : `${w.coins} звёзд`)}</span></span>

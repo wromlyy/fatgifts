@@ -141,7 +141,7 @@ export function RoadScreen() {
       {header}
       <div className="road-layout">
         <div className="road-line">
-          <span>{game ? `Пройдено ${steps} из ${ROAD_LEVELS[game.level].lanes}` : `${ROAD_LEVELS[shownLevel].lanes} полос · до ${multText(mults[mults.length - 1])}`}</span>
+          <span>{game ? `Пройдено ${steps} из ${ROAD_LEVELS[game.level].lanes}` : `${ROAD_LEVELS[shownLevel].lanes} полос, до ${multText(mults[mults.length - 1])}`}</span>
           <button type="button" aria-label="История" onClick={() => show('История')}>
             <ClockCounterClockwise size={21} />
           </button>
@@ -283,8 +283,8 @@ export function RoadScreen() {
                       : stake > s.maxBet
                         ? `Максимум ${fmt(s.maxBet)} ★`
                         : !valid
-                          ? 'Не хватает звёзд · Пополнить'
-                          : `${game ? 'Ещё раз' : 'Начать игру'} · ${prizeText(item && { ...item.prize, value: stake }, item ? 0 : stake)}`}
+                          ? 'Не хватает звёзд, пополнить'
+                          : `${game ? 'Ещё раз' : 'Начать'} за ${prizeText(item && { ...item.prize, value: stake }, item ? 0 : stake)}`}
               </button>
             )}
           </div>
@@ -300,7 +300,7 @@ export function RoadScreen() {
                   <span>
                     {ROAD_LEVELS[h.level].title} · {fmt(h.amount)} ★{h.gift && <small className="block text-muted">с подарком «{h.gift}»</small>}
                   </span>
-                  <b className={h.payout ? 'text-[#5fdc7e]' : 'text-danger'}>{h.payout ? `+${fmt(h.payout)} ★ · ${multText(h.mult)}` : `−${fmt(h.amount)} ★`}</b>
+                  <b className={h.payout ? 'text-success' : 'text-danger'}>{h.payout ? `+${fmt(h.payout)} ★ · ${multText(h.mult)}` : `−${fmt(h.amount)} ★`}</b>
                 </div>
               ))
             : 'Пока пусто')}

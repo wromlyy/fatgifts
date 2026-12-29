@@ -11,12 +11,12 @@ const TABS: { id: Tab; label: string; icon: Icon }[] = [
   { id: 'inventory', label: 'Инвентарь', icon: Package },
 ];
 
-/** Плавающий таб-бар, как в новом Telegram для iOS. Профиль — по аватару в шапке. */
+/** Плавающий таб-бар: подпись видна у активной вкладки, у остальных — иконка (название читает скринридер). Профиль — по аватару в шапке. */
 export function GlassTabBar({ badges }: { badges?: Partial<Record<Tab, number>> }) {
   const { tab, setTab } = useApp();
   return (
     <nav aria-label="Разделы" className="tabbar" style={{ bottom: 'calc(var(--safe-bottom) + 12px)' }}>
-      <div className="tabs glass-blur">
+      <div className="tabs">
         {TABS.map(({ id, label, icon: IconC }) => {
           const active = tab === id;
           const n = badges?.[id] ?? 0;
@@ -26,6 +26,7 @@ export function GlassTabBar({ badges }: { badges?: Partial<Record<Tab, number>> 
               type="button"
               className="tab"
               aria-current={active ? 'page' : undefined}
+              aria-label={n > 0 ? `${label}: ${n}` : label}
               onClick={() => {
                 if (!active) haptic.tick();
                 setTab(id);
@@ -33,8 +34,8 @@ export function GlassTabBar({ badges }: { badges?: Partial<Record<Tab, number>> 
               }}
             >
               {n > 0 && <span className="badge">{n > 9 ? '9+' : n}</span>}
-              <IconC size={24} weight={active ? 'fill' : 'regular'} aria-hidden />
-              {label}
+              <IconC size={25} weight="fill" aria-hidden />
+              {active && label}
             </button>
           );
         })}
