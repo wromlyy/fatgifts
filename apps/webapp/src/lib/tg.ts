@@ -55,6 +55,15 @@ export function initTelegram() {
   }
 }
 
+/** Меню по долгому нажатию (адрес картинки, «открыть ссылку») и перетаскивание картинок отключены везде, кроме полей ввода и ключей. */
+export function blockHoldMenu() {
+  const block = (e: Event) => {
+    if (!(e.target instanceof Element && e.target.closest('input, textarea, .mono'))) e.preventDefault();
+  };
+  document.addEventListener('contextmenu', block);
+  document.addEventListener('dragstart', block);
+}
+
 /** Шапка и подложка Telegram в цвет открытой вкладки. */
 export function setChrome(color: string) {
   try {

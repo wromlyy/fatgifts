@@ -63,6 +63,11 @@
 html, body { margin: 0; overflow-x: clip; background: var(--c); color: var(--ink); font-family: var(--font-text); font-size: 16px; line-height: 1.4; -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
 body { min-height: 100svh; }
 button { font: inherit; color: inherit; }
+/* Долгое нажатие не показывает адрес картинки или ссылки (вторая половина — blockHoldMenu в lib/tg.ts).
+   Выделять можно поля ввода и ключи проверки честности. */
+body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+img, a { -webkit-touch-callout: none; -webkit-user-drag: none; }
+input, textarea, .mono { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
 a { color: var(--link); }
 :focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: 10px; }
 .tabular { font-variant-numeric: tabular-nums; }

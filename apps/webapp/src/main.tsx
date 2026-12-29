@@ -6,11 +6,12 @@ import { App } from './App';
 import { queryClient } from './hooks';
 import { applyTheme } from '@fw/shared';
 import { fetchTheme } from './lib/api';
-import { initTelegram } from './lib/tg';
+import { blockHoldMenu, initTelegram } from './lib/tg';
 import { initPerformanceMode } from './lib/perf';
 import './styles.css';
 
 initTelegram();
+blockHoldMenu();
 initPerformanceMode();
 // Глобальные цвета задаются в админке; применяются до первого кадра, если успели загрузиться.
 void fetchTheme().then((t) => applyTheme(t as never));
