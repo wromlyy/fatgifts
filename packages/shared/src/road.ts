@@ -19,6 +19,8 @@ export interface RoadGift {
   name: string;
   imageUrl: string;
   value: number;
+  /** По нему Mini App выбирает цвет карточки. */
+  slug?: string;
 }
 
 export interface RoadGame {

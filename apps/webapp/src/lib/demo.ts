@@ -3,7 +3,7 @@
  * Никаких реальных данных и платежей. В интерфейсе показывается метка «Демо».
  * Структуры совпадают с DTO из @fw/shared.
  */
-import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, DEFAULT_SETTINGS, ROAD_LEVELS, roadPayout, roadPrizes, type ArenaState, type RoadGift, type RoadLevel, type RoadState, type TopupMethods } from '@fw/shared';
+import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, DEFAULT_SETTINGS, ROAD_LEVELS, roadPayout, roadPrizes, upgradeChance, upgradeProblem, type ArenaState, type UpgradeGame, type UpgradeState, type RoadGift, type RoadLevel, type RoadState, type TopupMethods } from '@fw/shared';
 import type {
   ChannelGateDto,
   FeedItemDto,
@@ -213,6 +213,8 @@ export async function demoFetch<T>(method: string, path: string, body?: unknown)
     case 'POST /arena/bet': return out(demoArena(b));
     case 'GET /payments/methods':
       return out({ providers: ['xrocket', 'wallet'], usdPerStar: 0.015, gramBonusPercent: 5, minStars: 50, maxStars: 10_000, coinsPerStar: 1 } satisfies TopupMethods);
+    case 'GET /upgrade': return out(upgradeView());
+    case 'POST /upgrade/play': return out(demoUpgrade(body as Record<string, unknown>));
     case 'GET /road': return out(roadView());
     case 'POST /road/start':
     case 'POST /road/step':
@@ -407,7 +409,7 @@ function demoArena(bet?: Record<string, string>) {
   return structuredClone({ ...arena, now });
 }
 
-const roadGift = (p: PrizeDto): RoadGift => ({ id: p.id, name: p.name, imageUrl: p.imageUrl, value: p.coinValue });
+const roadGift = (p: PrizeDto): RoadGift => ({ id: p.id, slug: p.slug, name: p.name, imageUrl: p.imageUrl, value: p.coinValue });
 const roadGifts = Object.values(prizes).filter((p) => p.type === 'REAL').map(roadGift).sort((a, b) => a.value - b.value);
 const demoLevels = DEFAULT_SETTINGS.road.levels;
 const demoMults = Object.fromEntries((Object.keys(ROAD_LEVELS) as RoadLevel[]).map((id) => [id, demoLevels[id].mults])) as RoadState['mults'];
@@ -440,4 +442,25 @@ function demoRoad(path: string, b: Record<string, string>) {
   if (prize) state.inventory.unshift({ id: `road-${g.id}`, status: 'OWNED', createdAt: new Date().toISOString(), prize });
   road.history = [{ id: g.id, level: g.level, amount: g.amount, mult, payout: g.payout, gift: gift?.name }, ...road.history].slice(0, 20);
   return roadView();
+}
+
+const upgrade: Pick<UpgradeState, 'last' | 'history'> = { last: null, history: [] };
+const upgradeView = (): UpgradeState => structuredClone({ ...DEFAULT_SETTINGS.upgrade, ...upgrade, coins: state.coins, gifts: roadGifts, hash: 'демо' });
+function demoUpgrade(b: Record<string, unknown>) {
+  const [stake, value, id] = [Number(b.stake), Number(b.value), String(b.key)];
+  const i = b.gift ? state.inventory.findIndex((x) => x.id === b.gift && x.status === 'OWNED' && x.prize.coinValue === stake) : -1;
+  const problem = upgradeProblem(stake, value, DEFAULT_SETTINGS.upgrade) ?? ((b.gift ? i < 0 : state.coins < stake) ? 'Ставка недоступна' : null);
+  if (problem) throw new ApiError(400, 'VALIDATION', problem);
+  const stakeGift = b.gift ? roadGift(state.inventory.splice(i, 1)[0].prize) : undefined;
+  if (!stakeGift) state.coins -= stake;
+  const target = roadGifts.find((g) => g.id === b.target);
+  const chance = upgradeChance(stake, value, DEFAULT_SETTINGS.upgrade);
+  const roll = Math.floor(Math.random() * 10_000);
+  const game: UpgradeGame = { id, stake, stakeGift, value, target, chance, roll, won: roll < chance, hash: 'демо', seed: 'демо' };
+  const prize = target && Object.values(prizes).find((p) => p.id === target.id);
+  if (game.won && prize) state.inventory.unshift({ id: `upgrade-${id}`, status: 'OWNED', createdAt: new Date().toISOString(), prize });
+  else if (game.won) state.coins += value;
+  upgrade.last = game;
+  upgrade.history = [{ id, stake, value, chance, won: game.won, stakeGift: stakeGift?.name, target: target?.name }, ...upgrade.history].slice(0, 20);
+  return upgradeView();
 }

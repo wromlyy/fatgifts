@@ -1,0 +1,81 @@
+.upg { font-variant-numeric:tabular-nums }
+.upg header { margin-bottom:4px }
+.upg-line { display:flex; align-items:center; min-height:44px; margin-top:-6px; font-size:14px; color:var(--hint) }
+.upg-line span { margin-right:auto }
+.upg-line button { width:44px; height:44px; display:grid; place-items:center }
+
+/* Круг: обод общий с колесом, поэтому праздничные темы украшают и его */
+.upg-dial { position:relative; width:min(60vw,27.5svh,280px); aspect-ratio:1; margin:0 auto }
+.upg-face { fill:var(--card) }
+.upg-track { fill:none; stroke:var(--c); stroke-width:38; stroke-opacity:.62 }
+.upg-arc { fill:none; stroke:#ffd021; stroke-width:30; transition:stroke .25s }
+.upg-arc.win { stroke:#6dffa8 }
+.upg-arc.off { stroke:#8f98b8 }
+.upg-tick { stroke:#fff; stroke-width:2.5; stroke-linecap:round; opacity:.35 }
+.upg-hand { position:absolute; inset:0; z-index:2; pointer-events:none; will-change:transform }
+.upg-hand svg { position:absolute; left:50%; top:7.5%; width:13.5%; transform:translateX(-50%); overflow:visible }
+.upg-mid { position:absolute; inset:0; z-index:1; display:grid; place-content:center; justify-items:center; font-family:var(--fat); letter-spacing:-.04em }
+.upg-mid b { font-size:clamp(22px,min(8vw,3.7svh),36px); font-weight:900; line-height:1 }
+.upg-mid span { margin-top:3px; font-size:15px; font-weight:800; color:#ffe25a; letter-spacing:-.02em }
+
+.upg-pair { display:grid; grid-template-columns:1fr auto 1fr; align-items:stretch; gap:6px; margin-top:14px }
+.upg-arrow { align-self:center }
+.upg-tile { position:relative; min-width:0 }
+.upg-tile .gcard { height:100%; min-height:148px; padding:8px 6px 9px; justify-content:space-between }
+.upg-tile .gcard:disabled { cursor:default }
+.upg-tile small { font-size:12px; font-weight:600; opacity:.85 }
+.upg-tile .nm { margin:2px 0 6px }
+.upg-tile .price em { margin-left:3px; font-style:normal; color:#ffe25a }
+.upg-art { display:grid; place-items:center; height:72px }
+.upg-plus { display:grid; place-items:center; width:58px; height:58px; border-radius:50%; color:#3b2300; background:var(--yellow); box-shadow:inset 0 2px 0 #fff2a6,inset 0 -4px 0 #e79b00 }
+.upg-x { position:absolute; top:-7px; right:-5px; z-index:3; display:grid; place-items:center; width:32px; height:32px; border:0; border-radius:50%; background:#fff; color:#1d2547; box-shadow:0 3px 8px #0004 }
+.upg-x::after { content:''; position:absolute; inset:-6px }
+.upg-tile.dim .gcard { filter:grayscale(.85); opacity:.65 }
+.upg-tile.glow .gcard { box-shadow:0 0 0 4px #6dffa8; animation:upg-pop .5s cubic-bezier(.3,1.7,.5,1) }
+@keyframes upg-pop { from { transform:scale(.9) } }
+
+.upg-mult { margin-top:10px; padding:0 12px 10px; border-radius:22px; background:var(--section) }
+.upg-mult input { -webkit-appearance:none; appearance:none; display:block; width:100%; height:44px; margin:0; background:none; cursor:pointer; touch-action:pan-y }
+.upg-mult input::-webkit-slider-runnable-track { height:12px; border-radius:6px; background:linear-gradient(90deg,#ffd021 var(--p),var(--c) var(--p)) }
+.upg-mult input::-moz-range-track { height:12px; border-radius:6px; background:linear-gradient(90deg,#ffd021 var(--p),var(--c) var(--p)) }
+.upg-mult input::-webkit-slider-thumb { -webkit-appearance:none; width:32px; height:32px; margin-top:-10px; border:0; border-radius:50%; background:#fff; box-shadow:inset 0 -4px 0 #d3dbef,0 3px 8px #0005 }
+.upg-mult input::-moz-range-thumb { width:32px; height:32px; border:0; border-radius:50%; background:#fff; box-shadow:inset 0 -4px 0 #d3dbef,0 3px 8px #0005 }
+.upg-mult input:disabled { opacity:.55 }
+.upg-quick { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px }
+.upg-quick button { min-height:44px; min-width:0; border:0; border-radius:15px; background:var(--section-2); font-family:var(--fat); font-size:15px; font-weight:800; letter-spacing:-.02em }
+.upg-quick button[aria-pressed=true] { background:#fff; color:var(--card) }
+.upg-quick button:disabled { opacity:.45 }
+.upg-go { width:100%; min-height:60px; margin-top:14px; padding:0 14px 3px; font-size:18px }
+.upg-note { margin:8px 4px 0; text-align:center; font-size:14px; color:var(--hint) }
+
+.upg-stars { display:flex; align-items:center; gap:8px; padding:6px 6px 6px 16px; border-radius:20px; background:var(--section) }
+.upg-stars label { flex:1; min-width:0; display:flex; align-items:center; gap:8px }
+.upg-stars input { width:100%; min-width:0; min-height:44px; border:0; outline:none; background:none; color:var(--ink); font-family:var(--fat); font-size:24px; font-weight:800 }
+.upg-stars .btn { min-height:48px; padding:0 18px 3px; font-size:16px }
+.upg-sums { margin-top:8px }
+.paper .upg-quick button { color:var(--ink) }
+.paper .upg-quick button[aria-pressed=true] { background:#1d2547; color:#fff }
+.upg-h { margin:20px 2px 10px; font-family:var(--fat); font-size:18px; font-weight:800; letter-spacing:-.03em }
+.upg-hint { margin:-4px 2px 12px; font-size:14px; color:var(--hint) }
+.upg-pick:disabled { opacity:.45 }
+.upg-pick[aria-pressed=true] { box-shadow:0 0 0 4px #ffd021 }
+.upg .gifts { padding:4px }
+.gcard .upg-tag { margin-top:6px; font-family:var(--fat); font-size:13px; font-weight:800; line-height:1.15; letter-spacing:-.02em; text-shadow:0 1px 2px #0006 }
+
+/* Гирлянда сверху и сцена снизу съедают высоту: кнопка должна остаться над ними */
+@media (max-width:899px) {
+  :root[data-season] .upg-dial { width:min(50vw,22svh) }
+  :root[data-season] .upg-mid b { font-size:clamp(19px,min(6.6vw,3svh),28px) }
+  :root[data-season] .upg-mid span { font-size:13px }
+  :root[data-season] .upg-tile .gcard { min-height:138px }
+  :root[data-season] .upg-art { height:64px }
+}
+@media (max-width:359px) { .upg-quick button { font-size:13px } .upg-go { font-size:16px } }
+@media (min-width:900px) {
+  .main-wide:has(.upg) { max-width:min(94vw,980px) !important }
+  .upg-layout { display:grid; grid-template-columns:1fr 420px; gap:36px; align-items:center }
+  .upg-dial { width:min(100%,460px,62svh) }
+  .upg-mid b { font-size:58px }
+  .upg-mid span { font-size:20px }
+  .upg button:not(:disabled) { cursor:pointer }
+}

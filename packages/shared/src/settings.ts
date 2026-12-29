@@ -1,4 +1,5 @@
 import { roadTable, type RoadLevel, type RoadTable } from './road.js';
+import type { UpgradeRules } from './upgrade.js';
 /**
  * Все настраиваемые параметры игры. Хранятся в таблице Setting (key -> JSON),
  * значения по умолчанию — здесь. Админка редактирует их без выкатки кода.
@@ -44,6 +45,7 @@ export interface GameSettings {
   };
   arena: { feePercent: number };
   road: { enabled: boolean; minBet: number; maxBet: number; giftPrizes: boolean; levels: Record<RoadLevel, RoadTable> };
+  upgrade: UpgradeRules;
   /** Пополнение через криптокошельки (сами ключи хранятся отдельно, зашифрованными). */
   crypto: { usdPerStar: number; gramBonusPercent: number; minStars: number; maxStars: number };
   economy: {
@@ -225,6 +227,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     enabled: true, minBet: 10, maxBet: 500, giftPrizes: true,
     levels: { EASY: roadTable('EASY', 15, 60), MEDIUM: roadTable('MEDIUM', 25, 60), HARD: roadTable('HARD', 35, 60), HARDCORE: roadTable('HARDCORE', 50, 60) },
   },
+  upgrade: { enabled: true, minBet: 10, maxBet: 500, maxWin: 5000, feePercent: 10, minChance: 1, maxChance: 75, off: [] },
   crypto: { usdPerStar: 0.015, gramBonusPercent: 5, minStars: 50, maxStars: 10_000 },
   economy: { coinsPerStar: 1, spinsPerGiftExchange: 1, coinsPerExchangeSpin: 10, dailyBonusCoins: 2 },
   captcha: {

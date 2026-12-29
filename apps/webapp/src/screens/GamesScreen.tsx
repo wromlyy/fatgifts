@@ -12,6 +12,7 @@ import { multText } from './RoadBoard';
 import { RoadCar } from './RoadCar';
 import { RoadHero } from './RoadHero';
 import { RoadScreen } from './RoadScreen';
+import { UpgradeScreen } from './UpgradeScreen';
 import './road.css';
 
 /** Вкладка «Игры»: лобби с баннерами и сами игры. */
@@ -38,7 +39,7 @@ export function GamesScreen() {
         <ArrowLeft size={20} aria-hidden />
         Игры
       </button>
-      {game === 'road' ? <RoadScreen /> : <ArenaScreen />}
+      {game === 'road' ? <RoadScreen /> : game === 'upgrade' ? <UpgradeScreen /> : <ArenaScreen />}
     </>
   );
 }
@@ -62,6 +63,9 @@ function Lobby() {
       <div className="games">
         <GameCard title="Дорога" text={road?.game?.status === 'ACTIVE' ? 'Партия ждёт вас' : top ? `Заберите до ${multText(top)}` : 'Добегите до приза'} action={road?.game?.status === 'ACTIVE' ? 'Продолжить' : 'Играть'} onOpen={() => open('road')}>
           <RoadArt />
+        </GameCard>
+        <GameCard title="Апгрейд" text="Мишку на алмаз" action="Играть" onOpen={() => open('upgrade')}>
+          <UpgradeArt />
         </GameCard>
         <GameCard title="Арена" text={bank ? `В банке ${bank.toLocaleString('ru-RU')} ★` : 'Один забирает весь банк'} action="Играть" onOpen={() => open('arena')}>
           <ArenaArt />
@@ -108,6 +112,21 @@ function RoadArt() {
       <g transform="translate(196 201) scale(.315) translate(-334 -634)">
         <RoadHero />
       </g>
+    </svg>
+  );
+}
+
+function UpgradeArt() {
+  return (
+    <svg viewBox="0 0 358 200" preserveAspectRatio="xMidYMid slice" aria-hidden>
+      <path d="M-300 -200H179V400H-300Z" fill="#c07a35" />
+      <path d="M179 -200H700V400H179Z" fill="#2f86e8" />
+      <image href="./prizes/bear.webp" x="22" y="57" width="86" height="86" />
+      <image href="./prizes/gem.webp" x="250" y="57" width="86" height="86" />
+      <circle cx="179" cy="100" r="70" fill="#fff" />
+      <circle cx="179" cy="100" r="51" fill="#1440bd" stroke="#0c2b9e" strokeWidth="18" />
+      <path d="M131.500 118.700A51 51 0 0 0 226.500 118.700" fill="none" stroke="#ffd021" strokeWidth="18" />
+      <text x="179" y="110" textAnchor="middle" fill="#fff" fontWeight="900" fontSize="29" letterSpacing="-1" style={{ fontFamily: 'var(--fat)' }}>×5</text>
     </svg>
   );
 }

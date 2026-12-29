@@ -52,6 +52,7 @@ export const ADMIN_SECTIONS: { id: string; title: string; perm: Permission; grou
   { id: 'giveaways', title: 'Розыгрыши', perm: 'giveaways.manage', group: 'Главное', icon: 'trophy', keywords: 'конкурс раздача' },
   { id: 'wheel', title: 'Колесо и шансы', perm: 'wheel.edit', group: 'Игра', icon: 'wheel', keywords: 'сектора вероятность' },
   { id: 'road', title: 'Дорога', perm: 'settings.edit', group: 'Игра', icon: 'flame', keywords: 'игра машина шанс прыжок сложность множитель' },
+  { id: 'upgrade', title: 'Апгрейд', perm: 'settings.edit', group: 'Игра', icon: 'plane', keywords: 'игра апгрейдер подарки ставка шанс комиссия' },
   { id: 'prizes', title: 'Призы', perm: 'prizes.edit', group: 'Игра', icon: 'gift', keywords: 'подарки каталог коллекции кепки' },
   { id: 'nft', title: 'Редкие призы', perm: 'nft.edit', group: 'Игра', icon: 'gem', keywords: 'nft ультра' },
   { id: 'tasks', title: 'Задания и промокоды', perm: 'tasks.edit', group: 'Игра', icon: 'tasks', keywords: 'промо бонус' },

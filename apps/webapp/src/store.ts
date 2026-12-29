@@ -7,7 +7,7 @@ import { tg } from './lib/tg';
 export type Tab = 'games' | 'wheel' | 'giveaways' | 'tasks' | 'friends' | 'inventory' | 'profile';
 
 /** Открытая игра на вкладке «Игры»; null — лобби с баннерами. */
-export type Game = 'road' | 'arena';
+export type Game = 'road' | 'arena' | 'upgrade';
 
 export type TopupTab = 'balance' | 'spins';
 

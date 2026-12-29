@@ -357,3 +357,11 @@ dialog.modal, dialog.modal:focus, dialog.modal:focus-visible { outline: none !im
 .season-art svg { width: 100%; height: 100%; display: block; }
 .season-dots { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; }
 .season-dots i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; }
+
+/* «Апгрейд»: подарки в игре */
+.upg-gifts { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.upg-gifts > div { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 10px; border-radius: 12px; background: var(--section-2, #2c2c2e); }
+.upg-gifts img { object-fit: contain; flex: none; }
+.upg-gifts span { flex: 1; min-width: 0; line-height: 1.25; }
+.upg-gifts b, .upg-gifts small { display: block; overflow-wrap: anywhere; }
+.upg-gifts .off img { filter: grayscale(1); opacity: 0.5; }
