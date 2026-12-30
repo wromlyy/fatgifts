@@ -196,7 +196,7 @@ export function MinesScreen() {
 
           {active ? (
             <button type="button" className="btn btn-primary upg-go" disabled={busy || !canCash} onClick={() => void send('/mines/cash', { id: game.id })}>
-              {canCash ? `Забрать ${fmt(cash)} ★` : steps ? 'Откройте ещё кепку' : 'Откройте клетку'}
+              {canCash ? `Забрать ${fmt(cash)} ★` : steps ? `Откройте ещё, пока ${multText(minesMult(mines, steps, bet.rtp))}` : 'Откройте клетку'}
             </button>
           ) : (
             <button type="button" className="btn btn-primary upg-go" disabled={busy || !s.enabled || !!problem} onClick={poor ? () => setTopup('balance') : start}>
@@ -213,7 +213,7 @@ export function MinesScreen() {
       />
 
       <GlassModal className="road-modal" title={modal} open={!!modal} onClose={() => show('')}>
-        {modal === 'Правила' && <Rules mines={mines} rtp={bet.rtp} maxWin={bet.maxWin} game={s.game} />}
+        {modal === 'Правила' && <Rules mines={mines} maxWin={bet.maxWin} game={s.game} />}
         {modal === 'История' &&
           (s.history.length
             ? s.history.map((h) => (
@@ -244,13 +244,13 @@ function Cell({ index, game, waiting, disabled, onOpen }: { index: number; game:
   );
 }
 
-function Rules({ mines, rtp, maxWin, game }: { mines: number; rtp: number; maxWin: number; game: MinesGame | null }) {
+function Rules({ mines, maxWin, game }: { mines: number; maxWin: number; game: MinesGame | null }) {
   const first = (1 - minesSurvive(mines, 1)) * 100;
   return (
     <>
       <p>На поле 25 клеток. Вы выбираете, под сколькими спрятаны мины, под остальными лежат кепки. Каждая кепка увеличивает выигрыш, мина сжигает ставку.</p>
       <p>Забрать звёзды можно в любой момент, когда выигрыш больше ставки. Самый большой выигрыш {fmt(maxWin)} ★, на нём партия заканчивается сама.</p>
-      <p>Шанс наткнуться на мину равен числу мин, делённому на число закрытых клеток. Сейчас это {minesText(mines)} из 25, или {first}% на первом ходу. Игрокам в среднем возвращается {rtp.toLocaleString('ru-RU')}% ставок. Ставьте столько, сколько не жалко проиграть.</p>
+      <p>Шанс наткнуться на мину равен числу мин, делённому на число закрытых клеток. Сейчас это {minesText(mines)} из 25, или {first}% на первом ходу. На дистанции игра в пользу сервиса. Ставьте столько, сколько не жалко проиграть.</p>
       <p>Мины расставлены до первого хода и не двигаются. Хеш поля виден сразу, поле и ключ открываются после партии: SHA-256 от строки «номера мин через запятую:ключ» должен совпасть с хешем. Клетки считаются с 0, слева направо и сверху вниз.</p>
       {game && (
         <div className="mono">

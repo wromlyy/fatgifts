@@ -48,6 +48,8 @@ export interface GameSettings {
   road: { enabled: boolean; minBet: number; maxBet: number; giftPrizes: boolean; levels: Record<RoadLevel, RoadTable> };
   upgrade: UpgradeRules;
   mines: MinesRules;
+  /** Защита игр: blocked — Telegram ID тех, кому игры закрыты; dayWin — предел чистого выигрыша за день, 0 — без предела. */
+  games: { blocked: string[]; dayWin: number };
   /** Пополнение через криптокошельки (сами ключи хранятся отдельно, зашифрованными). */
   crypto: { usdPerStar: number; gramBonusPercent: number; minStars: number; maxStars: number };
   economy: {
@@ -230,7 +232,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
     levels: { EASY: roadTable('EASY', 15, 60), MEDIUM: roadTable('MEDIUM', 25, 60), HARD: roadTable('HARD', 35, 60), HARDCORE: roadTable('HARDCORE', 50, 60) },
   },
   upgrade: { enabled: true, minBet: 10, maxBet: 500, maxWin: 5000, feePercent: 10, minChance: 1, maxChance: 75, byOdds: false, odds: [], off: [] },
-  mines: { enabled: true, minBet: 10, maxBet: 500, maxWin: 5000, minMines: 1, maxMines: 24, rtp: 90, rtps: [] },
+  mines: { enabled: true, minBet: 10, maxBet: 500, maxWin: 5000, minMines: 1, maxMines: 24, rtp: 60, rtps: [] },
+  games: { blocked: [], dayWin: 0 },
   crypto: { usdPerStar: 0.015, gramBonusPercent: 5, minStars: 50, maxStars: 10_000 },
   economy: { coinsPerStar: 1, spinsPerGiftExchange: 1, coinsPerExchangeSpin: 10, dailyBonusCoins: 2 },
   captcha: {

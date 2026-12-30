@@ -390,3 +390,11 @@ dialog.modal, dialog.modal:focus, dialog.modal:focus-visible { outline: none !im
 .mines-rtps label { display: grid; grid-template-columns: 1fr 72px; align-items: center; gap: 4px 8px; padding: 8px 10px; border-radius: 12px; background: #2c2c2e; font-size: 14px; }
 .mines-rtps input { width: 100%; min-width: 0; min-height: 40px; }
 .mines-rtps small { grid-column: 1 / -1; }
+
+/* «Защита игр» */
+.guard-list { display: grid; gap: 8px; margin-top: 12px; }
+.guard-list > div { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 12px; border-radius: 12px; background: #2c2c2e; }
+.guard-list > div > b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.guard-list small { display: block; font-weight: 400; }
+.guard-list span { text-align: right; white-space: nowrap; }
+.guard-list .btn { background: #48484a; min-height: 44px; }

@@ -7,11 +7,11 @@ const { MinesController } = require('../dist/api/mines.controller.js');
 const { minesField, simulateMines } = require('../dist/game/mines-fair.js');
 const { DEFAULT_SETTINGS, minesMult, minesPayout, minesRulesError, minesSurvive } = require('@fw/shared');
 
-const R = DEFAULT_SETTINGS.mines;
-const user = { id: 'u', coins: 1000 };
+const R = { ...DEFAULT_SETTINGS.mines, rtp: 90 };
+const user = { id: 'u', telegramId: '777', coins: 1000 };
 
-function fixture(settings = {}) {
-  let s = { rows: {}, coins: 1000, item: { status: 'OWNED', value: 25 }, events: [] };
+function fixture(settings = {}, games = {}) {
+  let s = { rows: {}, coins: 1000, item: { status: 'OWNED', value: 25 }, events: [], log: [] };
   const db = {
     systemMeta: {
       findUnique: async ({ where }) => (where.key in s.rows ? { value: s.rows[where.key] } : null),
@@ -27,11 +27,11 @@ function fixture(settings = {}) {
       updateMany: async ({ where, data }) => (s.item.status === 'OWNED' && s.item.value === where.prize.coinValue ? ((s.item.status = data.status), { count: 1 }) : { count: 0 }),
       findUniqueOrThrow: async () => ({ prize: { id: 'rose', slug: 'rose', name: 'Роза', imageUrl: '/r', coinValue: 25 } }),
     },
-    auditEvent: { create: async ({ data }) => { s.events.push(data.type); } },
+    auditEvent: { create: async ({ data }) => { s.events.push(data.type); s.log.push(data); }, findMany: async () => s.log },
     $transaction: async (fn) => { const before = structuredClone(s); try { return await fn(db); } catch (e) { s = before; throw e; } },
   };
   const rules = { ...R, ...settings };
-  const api = new MinesController(db, { get: async () => rules });
+  const api = new MinesController(db, { get: async (k) => (k === 'games' ? games : rules) });
   let n = 0;
   return {
     get s() { return s; }, api,
@@ -120,4 +120,26 @@ test('проверка в админке сходится с RTP', async () => {
     const rtp = (won * payout) / (count * 100);
     assert.ok(Math.abs(rtp - 0.8) < 0.04, `${opened}: ${rtp}`);
   }
+});
+
+test('защита: закрытому игроку ставка не принимается, дневной предел останавливает после выигрыша', async () => {
+  const closed = fixture({}, { blocked: ['777'], dayWin: 0 });
+  await assert.rejects(closed.start());
+  assert.equal(closed.s.coins, 1000);
+  await fixture({}, { blocked: ['778'], dayWin: 0 }).start();
+
+  const f = fixture({}, { blocked: [], dayWin: 100 });
+  let v = await f.start();
+  v = await f.api.open(user, { id: v.game.id, cell: f.field[0] });
+  v = await f.start({ mines: 24 });
+  v = await f.api.open(user, { id: v.game.id, cell: f.safe[0] });
+  // −20 за первую партию и +430 за вторую.
+  assert.equal(v.coins, 1000 - 20 - 20 + 450);
+  await assert.rejects(f.start());
+  assert.equal(f.s.coins, v.coins);
+});
+
+test('RTP по умолчанию: ×2 на трёх минах только с восьмой кепки', () => {
+  const { rtp } = DEFAULT_SETTINGS.mines;
+  assert.ok(minesMult(3, 7, rtp) < 200 && minesMult(3, 8, rtp) >= 200);
 });

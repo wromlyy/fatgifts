@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ClockCounterClockwise, Plus, Question, X } from '@phosphor-icons/react';
-import { UPGRADE_SCALE, upgradeChance, upgradeProblem, upgradeRange, upgradeRtp, upgradeValue, type RoadGift, type UpgradeGame, type UpgradeState } from '@fw/shared';
+import { UPGRADE_SCALE, upgradeChance, upgradeProblem, upgradeRange, upgradeValue, type RoadGift, type UpgradeGame, type UpgradeState } from '@fw/shared';
 import { patchMe, queryClient, useInventory, useMe } from '../hooks';
 import { get, post, randomKey } from '../lib/api';
 import { isLite, reducedMotion } from '../lib/perf';
@@ -237,7 +237,7 @@ export function UpgradeScreen() {
       </GlassSheet>
 
       <GlassModal className="road-modal" title={modal} open={!!modal} onClose={() => show('')}>
-        {modal === 'Правила' && <Rules s={s} game={s.last} mult={shownMult} rtp={upgradeRtp(stake, value, s)} />}
+        {modal === 'Правила' && <Rules s={s} game={s.last} />}
         {modal === 'История' &&
           (s.history.length
             ? s.history.map((h) => (
@@ -270,15 +270,12 @@ function Tile({ label, gift, price, mult, plus, glow, dim, disabled, onOpen, onC
   );
 }
 
-function Rules({ s, game, mult, rtp }: { s: UpgradeState; game: UpgradeGame | null; mult: number; rtp: number }) {
+function Rules({ s, game }: { s: UpgradeState; game: UpgradeGame | null }) {
   return (
     <>
       <p>Слева то, что вы ставите: звёзды или подарок из инвентаря. Справа цель: подарок из каталога или звёзды, тогда множитель выбирается ползунком.</p>
       <p>Стрелка остановилась на жёлтом — цель ваша. Мимо — ставка сгорает. Подарок попадает в инвентарь, звёзды на баланс.</p>
-      <p>
-        На круге показан настоящий шанс: по нему сервер и решает исход. {s.byOdds ? 'Для каждого множителя он свой.' : 'Он равен цене ставки, делённой на цену цели, минус доля сервиса.'}
-        {rtp > 0 && ` Для выбранной цели ${multText(mult)} игрокам возвращается в среднем ${rtp.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}% ставок.`} Ставьте столько, сколько не жалко проиграть.
-      </p>
+      <p>На круге показан настоящий шанс: по нему сервер и решает исход. На дистанции игра в пользу сервиса, ставьте столько, сколько не жалко проиграть.</p>
       <p>Результат нельзя подменить: хеш ключа виден до игры, а сам ключ открывается после. Возьмите SHA-256 от строки «ключ:номер игры», первые 12 знаков переведите из шестнадцатеричного числа, разделите на 2⁴⁸ и умножьте на 10 000. Если вышло меньше шанса в сотых долях процента, это выигрыш.</p>
       <div className="mono">
         <div>Хеш следующей игры: {s.hash}</div>

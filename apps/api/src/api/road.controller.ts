@@ -7,6 +7,7 @@ import { CurrentUser, UserGuard } from '../auth/guards';
 import { Errors } from '../common/errors';
 import { KeyedMutex } from '../common/mutex';
 import { RateLimit } from '../common/rate-limit';
+import { assertCanPlay } from '../game/limits';
 import { roadCommit, roadCrash } from '../game/road-fair';
 import { hashSeed, newSeed } from '../giveaways/fair';
 import { PrismaService } from '../prisma/prisma.service';
@@ -46,6 +47,7 @@ export class RoadController {
   @RateLimit({ limit: 60, windowSec: 60 })
   async start(@CurrentUser() user: User, @Body() body: unknown) {
     const bet = Start.parse(body);
+    await assertCanPlay(this.db, this.settings, user);
     const road = await this.settings.get('road');
     return this.change(user, async (tx, saved) => {
       if (saved.game?.key === bet.key) return;

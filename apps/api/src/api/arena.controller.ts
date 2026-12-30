@@ -7,6 +7,7 @@ import { CurrentUser, UserGuard } from '../auth/guards';
 import { Errors } from '../common/errors';
 import { KeyedMutex } from '../common/mutex';
 import { RateLimit } from '../common/rate-limit';
+import { assertNotBlocked } from '../game/limits';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 
@@ -55,8 +56,10 @@ export class ArenaController implements OnModuleInit, OnModuleDestroy {
 
   @Post('bet')
   @RateLimit({ limit: 15, windowSec: 60 })
-  bet(@CurrentUser() user: User, @Body() body: unknown) {
-    return this.sync(user, Bet.parse(body));
+  async bet(@CurrentUser() user: User, @Body() body: unknown) {
+    const bet = Bet.parse(body);
+    await assertNotBlocked(this.settings, user);
+    return this.sync(user, bet);
   }
 
   private sync(user?: User, bet?: z.infer<typeof Bet>) {

@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AdminGuard, AdminPrincipal, Critical, CurrentAdmin, RequirePerm } from './admin-auth';
 import { AuditService } from '../common/audit.service';
 import { SettingsService } from '../settings/settings.service';
+import { GAME_EVENTS, gameNet } from '../game/limits';
 import { simulateMines } from '../game/mines-fair';
 import { simulateUpgrade } from '../game/upgrade-fair';
 import { WheelService } from '../game/wheel.service';
@@ -495,6 +496,48 @@ export class AdminGameController {
     return { count, rows };
   }
 
+  /** Кому закрыты игры и кто больше всех выиграл у сервиса за неделю. */
+  @Get('games/players')
+  @RequirePerm('settings.edit')
+  async gamePlayers() {
+    const { blocked } = await this.settings.get('games');
+    const events = await this.prisma.auditEvent.findMany({ where: { type: { in: GAME_EVENTS }, createdAt: { gte: new Date(Date.now() - 7 * 24 * 3600_000) }, userId: { not: null } }, select: { userId: true, type: true, detailsJson: true }, orderBy: { createdAt: 'desc' }, take: 100_000 });
+    const sums = new Map<string, { net: number; games: number }>();
+    for (const e of events) {
+      const s = sums.get(e.userId!) ?? { net: 0, games: 0 };
+      s.net += gameNet(e);
+      if (!e.type.endsWith('_WIN') || e.type === 'UPGRADE_WIN') s.games++;
+      sums.set(e.userId!, s);
+    }
+    const best = [...sums].filter(([, s]) => s.net > 0).sort((a, b) => b[1].net - a[1].net).slice(0, 20);
+    const select = { id: true, telegramId: true, username: true, firstName: true };
+    const users = await this.prisma.user.findMany({ where: { OR: [{ id: { in: best.map(([id]) => id) } }, { telegramId: { in: blocked } }] }, select });
+    const byId = new Map(users.map((u) => [u.id, u]));
+    const byTg = new Map(users.map((u) => [u.telegramId, u]));
+    return {
+      blocked: blocked.map((telegramId) => byTg.get(telegramId) ?? { telegramId, username: null, firstName: null }),
+      top: best.flatMap(([id, s]) => (byId.has(id) ? [{ ...byId.get(id)!, ...s }] : [])),
+    };
+  }
+
+  /** @username или ID → Telegram ID: имя игрок может сменить, а ID нет. */
+  private async telegramIds(list: unknown[]): Promise<string[]> {
+    const ids = new Set<string>();
+    for (const raw of list) {
+      const who = String(raw).trim().replace(/^(https?:\/\/)?t\.me\//i, '').replace(/^@/, '');
+      if (/^\d{3,20}$/.test(who)) {
+        ids.add(who);
+        continue;
+      }
+      if (!/^[A-Za-z0-9_]{4,32}$/.test(who)) throw Errors.validation('Введите Telegram ID или @username');
+      const found = await this.prisma.user.findMany({ where: { username: { contains: who } }, select: { telegramId: true, username: true } });
+      const user = found.find((u) => u.username?.toLowerCase() === who.toLowerCase());
+      if (!user) throw Errors.validation(`@${who} не найден: он ещё не открывал бота или сменил имя. Попробуйте его ID`);
+      ids.add(user.telegramId);
+    }
+    return [...ids];
+  }
+
   /** Проверка «Мин»: сколько партий доходит до каждого шага, на присланных правилах. */
   @Post('mines/simulate')
   @RequirePerm('settings.edit')
@@ -535,6 +578,13 @@ export class AdminGameController {
     if (s === 'upgrade') {
       const wrong = upgradeRulesError({ ...(await this.settings.get('upgrade')), ...clean });
       if (wrong) throw Errors.validation(wrong);
+    }
+    if (s === 'games') {
+      if (Array.isArray(clean.blocked)) {
+        if (clean.blocked.length > 500) throw Errors.validation('В списке не больше 500 игроков');
+        clean.blocked = await this.telegramIds(clean.blocked);
+      }
+      if (clean.dayWin !== undefined && !Number.isInteger(clean.dayWin)) throw Errors.validation('Дневной предел: целое число звёзд');
     }
     if (s === 'mines') {
       const wrong = minesRulesError({ ...(await this.settings.get('mines')), ...clean });

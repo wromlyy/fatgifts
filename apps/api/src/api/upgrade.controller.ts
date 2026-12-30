@@ -6,6 +6,7 @@ import { CurrentUser, UserGuard } from '../auth/guards';
 import { Errors } from '../common/errors';
 import { KeyedMutex } from '../common/mutex';
 import { RateLimit } from '../common/rate-limit';
+import { assertCanPlay } from '../game/limits';
 import { upgradeRoll } from '../game/upgrade-fair';
 import { hashSeed, newSeed } from '../giveaways/fair';
 import { PrismaService } from '../prisma/prisma.service';
@@ -47,6 +48,7 @@ export class UpgradeController {
   @RateLimit({ limit: 40, windowSec: 60 })
   async play(@CurrentUser() user: User, @Body() body: unknown) {
     const bet = Play.parse(body);
+    await assertCanPlay(this.db, this.settings, user);
     const rules = await this.settings.get('upgrade');
     return this.change(user, async (tx, saved) => {
       // Повтор после обрыва связи возвращает уже сыгранную игру.
