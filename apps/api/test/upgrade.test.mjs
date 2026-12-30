@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { UpgradeController } = require('../dist/api/upgrade.controller.js');
-const { upgradeRoll } = require('../dist/game/upgrade-fair.js');
+const { simulateUpgrade, upgradeRoll } = require('../dist/game/upgrade-fair.js');
 const { DEFAULT_SETTINGS, upgradeChance, upgradeProblem, upgradeRange, upgradeRulesError, upgradeValue } = require('@fw/shared');
 
 const R = DEFAULT_SETTINGS.upgrade;
@@ -81,7 +81,7 @@ test('шанс: ×2 это 45%, дороже цель — ниже шанс, в�
     const { min, max } = upgradeRange(stake, R);
     for (const m of [min, max]) assert.equal(upgradeProblem(stake, upgradeValue(stake, m), R), null, `${stake} ×${m / 100}`);
   }
-  for (const bad of [{ minBet: 0 }, { maxBet: 5 }, { feePercent: 95 }, { maxChance: 95 }, { minChance: 80 }, { maxWin: NaN }, { off: [1] }]) assert.ok(upgradeRulesError({ ...R, ...bad }), JSON.stringify(bad));
+  for (const bad of [{ minBet: 0 }, { maxBet: 5 }, { feePercent: 100 }, { maxChance: 101 }, { byOdds: true }, { odds: [{ mult: 500, oneIn: 0 }] }, { odds: [{ mult: 500, oneIn: 5 }, { mult: 500, oneIn: 6 }] }, { minChance: 80 }, { maxWin: NaN }, { off: [1] }]) assert.ok(upgradeRulesError({ ...R, ...bad }), JSON.stringify(bad));
 });
 
 test('частота выигрышей совпадает с показанным шансом', () => {
@@ -132,4 +132,32 @@ test('нельзя: чужие цена, шанс и хеш, убранный п
   const off = fixture({ enabled: false });
   await assert.rejects(off.play(true));
   assert.equal(off.s.coins, 1000);
+});
+
+test('своя таблица: ×5 это 1 из 50, между строками плавно, RTP и границы не мешают', async () => {
+  const rules = { ...R, maxWin: 1_000_000, byOdds: true, odds: [{ mult: 1000, oneIn: 100 }, { mult: 200, oneIn: 20 }, { mult: 500, oneIn: 50 }] };
+  assert.equal(upgradeRulesError(rules), null);
+  assert.equal(upgradeChance(100, 200, rules), 500);
+  assert.equal(upgradeChance(100, 500, rules), 200);
+  assert.equal(upgradeChance(20, 100, rules), 200);
+  assert.ok(Math.abs(upgradeChance(100, 700, rules) - 10_000 / 70) < 0.001);
+  assert.ok(Math.abs(upgradeChance(100, 100_000, rules) - 1) < 0.001);
+  assert.equal(upgradeChance(100, 500, { ...rules, odds: [{ mult: 500, oneIn: 1 }] }), 10_000);
+  assert.equal(upgradeChance(100, 500, { ...rules, odds: [{ mult: 500, oneIn: 100_000 }] }), 0.1);
+  for (let stake = 1; stake <= 500; stake++) {
+    const { min, max } = upgradeRange(stake, rules);
+    for (const m of [min, max]) assert.equal(upgradeProblem(stake, upgradeValue(stake, m), { ...rules, minBet: 1 }), null, `${stake} ×${m / 100}`);
+  }
+  const f = fixture({ byOdds: true, odds: rules.odds });
+  const { state } = await f.play(true, { stake: 20, value: 100 });
+  assert.equal(state.last.chance, 200);
+  assert.equal(state.coins, 1080);
+});
+
+test('проверка в админке сходится с настройкой', async () => {
+  const rules = { ...R, byOdds: true, odds: [{ mult: 500, oneIn: 50 }] };
+  const { won, chance } = await simulateUpgrade(100, 500, rules, 100_000);
+  assert.equal(chance, 200);
+  assert.ok(won > 1750 && won < 2250, String(won));
+  assert.equal((await simulateUpgrade(100, 500, { ...rules, odds: [{ mult: 500, oneIn: 1 }] }, 1000)).won, 1000);
 });

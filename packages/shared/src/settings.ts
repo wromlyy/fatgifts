@@ -227,7 +227,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     enabled: true, minBet: 10, maxBet: 500, giftPrizes: true,
     levels: { EASY: roadTable('EASY', 15, 60), MEDIUM: roadTable('MEDIUM', 25, 60), HARD: roadTable('HARD', 35, 60), HARDCORE: roadTable('HARDCORE', 50, 60) },
   },
-  upgrade: { enabled: true, minBet: 10, maxBet: 500, maxWin: 5000, feePercent: 10, minChance: 1, maxChance: 75, off: [] },
+  upgrade: { enabled: true, minBet: 10, maxBet: 500, maxWin: 5000, feePercent: 10, minChance: 1, maxChance: 75, byOdds: false, odds: [], off: [] },
   crypto: { usdPerStar: 0.015, gramBonusPercent: 5, minStars: 50, maxStars: 10_000 },
   economy: { coinsPerStar: 1, spinsPerGiftExchange: 1, coinsPerExchangeSpin: 10, dailyBonusCoins: 2 },
   captcha: {

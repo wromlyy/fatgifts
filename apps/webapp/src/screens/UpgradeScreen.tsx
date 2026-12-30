@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ClockCounterClockwise, Plus, Question, X } from '@phosphor-icons/react';
-import { UPGRADE_SCALE, upgradeChance, upgradeProblem, upgradeRange, upgradeValue, type RoadGift, type UpgradeGame, type UpgradeState } from '@fw/shared';
+import { UPGRADE_SCALE, upgradeChance, upgradeProblem, upgradeRange, upgradeRtp, upgradeValue, type RoadGift, type UpgradeGame, type UpgradeState } from '@fw/shared';
 import { patchMe, queryClient, useInventory, useMe } from '../hooks';
 import { get, post, randomKey } from '../lib/api';
 import { isLite, reducedMotion } from '../lib/perf';
@@ -15,9 +15,15 @@ import './upgrade.css';
 
 const queryKey = ['upgrade'];
 const fmt = (n: number) => n.toLocaleString('ru-RU');
-const pct = (chance: number) => `${(chance / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2 })}%`;
+const pct = (chance: number) => `${(chance / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: chance < 100 ? 4 : 2 })}%`;
 const multText = (m: number) => `×${(m / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 })}`;
 const QUICK = [200, 300, 500, 1000, 2500];
+/** Кнопки множителей: при своей таблице шансов — до пяти её строк, равномерно. */
+const quickMults = (s: UpgradeState) => {
+  if (!s.byOdds) return QUICK;
+  const all = s.odds.map((o) => o.mult).sort((a, b) => a - b);
+  return all.length <= 5 ? all : [0, 1, 2, 3, 4].map((i) => all[Math.round((i * (all.length - 1)) / 4)]);
+};
 const SPIN_MS = reducedMotion ? 300 : 5200;
 
 /** Ползунок логарифмический: ×1,2…×3 занимает столько же места, сколько ×20…×50. */
@@ -196,8 +202,8 @@ export function UpgradeScreen() {
               onChange={(e) => pickMult(fromSlider(Number(e.target.value), range))}
             />
             <div className="upg-quick">
-              {QUICK.map((m) => (
-                <button key={m} type="button" disabled={busy || m > range.max} aria-pressed={!target && shownMult === m} onClick={() => { haptic.tick(); pickMult(m); }}>{multText(m)}</button>
+              {quickMults(s).map((m) => (
+                <button key={m} type="button" disabled={busy || m > range.max || m < range.min} aria-pressed={!target && shownMult === m} onClick={() => { haptic.tick(); pickMult(m); }}>{multText(m)}</button>
               ))}
             </div>
           </div>
@@ -210,7 +216,7 @@ export function UpgradeScreen() {
             </button>
           )}
           <p className="upg-note">
-            {won ? `Вы выиграли: ${prizeName}${game.paidInStars ? '. Подарок закончился, выдали его цену звёздами' : game.target ? '. Подарок уже в инвентаре' : ''}` : lost ? `Не повезло: −${game.stakeGift?.name ?? `${fmt(game.stake)} ★`}` : 'Чем дороже цель, тем меньше шанс'}
+            {won ? `Вы выиграли: ${prizeName}${game.paidInStars ? '. Подарок закончился, выдали его цену звёздами' : game.target ? '. Подарок уже в инвентаре' : ''}` : lost ? `Не повезло: −${game.stakeGift?.name ?? `${fmt(game.stake)} ★`}` : s.byOdds ? 'На круге ваш шанс на эту цель' : 'Чем дороже цель, тем меньше шанс'}
           </p>
         </div>
       </div>
@@ -249,7 +255,7 @@ export function UpgradeScreen() {
       </GlassSheet>
 
       <GlassModal className="road-modal" title={modal} open={!!modal} onClose={() => show('')}>
-        {modal === 'Правила' && <Rules s={s} game={s.last} />}
+        {modal === 'Правила' && <Rules s={s} game={s.last} mult={shownMult} rtp={upgradeRtp(stake, value, s)} />}
         {modal === 'История' &&
           (s.history.length
             ? s.history.map((h) => (
@@ -293,12 +299,15 @@ function GiftCard({ gift, tag, active, disabled, onPick }: { gift: RoadGift; tag
   );
 }
 
-function Rules({ s, game }: { s: UpgradeState; game: UpgradeGame | null }) {
+function Rules({ s, game, mult, rtp }: { s: UpgradeState; game: UpgradeGame | null; mult: number; rtp: number }) {
   return (
     <>
       <p>Слева то, что вы ставите: звёзды или подарок из инвентаря. Справа цель: подарок из каталога или звёзды, тогда множитель выбирается ползунком.</p>
       <p>Стрелка остановилась на жёлтом — цель ваша. Мимо — ставка сгорает. Подарок попадает в инвентарь, звёзды на баланс.</p>
-      <p>На круге показан настоящий шанс: цена ставки делится на цену цели, доля сервиса {fmt(s.feePercent)}% уже вычтена. Например, ×2 — это {pct(upgradeChance(1000, 2000, { ...s, maxWin: 2000 }) || Math.min((100 - s.feePercent) * 50, s.maxChance * 100))}. На дистанции игра в пользу сервиса, ставьте столько, сколько не жалко проиграть.</p>
+      <p>
+        На круге показан настоящий шанс: по нему сервер и решает исход. {s.byOdds ? 'Для каждого множителя он свой.' : 'Он равен цене ставки, делённой на цену цели, минус доля сервиса.'}
+        {rtp > 0 && ` Для выбранной цели ${multText(mult)} игрокам возвращается в среднем ${rtp.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}% ставок.`} Ставьте столько, сколько не жалко проиграть.
+      </p>
       <p>Результат нельзя подменить: хеш ключа виден до игры, а сам ключ открывается после. Возьмите SHA-256 от строки «ключ:номер игры», первые 12 знаков переведите из шестнадцатеричного числа, разделите на 2⁴⁸ и умножьте на 10 000. Если вышло меньше шанса в сотых долях процента, это выигрыш.</p>
       <div className="mono">
         <div>Хеш следующей игры: {s.hash}</div>

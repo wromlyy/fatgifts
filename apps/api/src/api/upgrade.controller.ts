@@ -23,7 +23,7 @@ const Play = z.object({
   value: z.number().int().positive(),
   target: id.optional(),
   /** Шанс, который видел игрок: если правила сменились, ставка не принимается. */
-  chance: z.number().int().positive(),
+  chance: z.number().positive(),
 });
 
 /** seed — ключ следующей игры, наружу уходит только его хеш. */
@@ -56,7 +56,8 @@ export class UpgradeController {
       const problem = upgradeProblem(bet.stake, bet.value, rules);
       if (problem) throw Errors.validation(problem);
       const chance = upgradeChance(bet.stake, bet.value, rules);
-      if (chance !== bet.chance) throw Errors.validation('Шанс обновился. Проверьте ставку');
+      // Логарифмы в разных браузерах расходятся в последнем знаке.
+      if (Math.abs(chance - bet.chance) > 0.001) throw Errors.validation('Шанс обновился. Проверьте ставку');
 
       const target = bet.target ? await tx.prize.findFirst({ where: { AND: [WINNABLE, { id: bet.target, coinValue: bet.value }] } }) : null;
       if (bet.target && (!target || rules.off.includes(bet.target))) throw Errors.validation('Подарок закончился или его цена изменилась. Выберите другой');
