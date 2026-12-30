@@ -57,9 +57,10 @@ export class UpgradeController {
       if (bet.hash !== hashSeed(saved.seed)) throw Errors.validation('Игра обновилась. Попробуйте ещё раз');
       const problem = upgradeProblem(bet.stake, bet.value, rules);
       if (problem) throw Errors.validation(problem);
-      const chance = upgradeChance(bet.stake, bet.value, rules);
+      const displayChance = upgradeChance(bet.stake, bet.value, rules);
       // Логарифмы в разных браузерах расходятся в последнем знаке.
-      if (Math.abs(chance - bet.chance) > 0.001) throw Errors.validation('Шанс обновился. Проверьте ставку');
+      if (Math.abs(displayChance - bet.chance) > 0.001) throw Errors.validation('Шанс обновился. Проверьте ставку');
+      const realChance = upgradeChance(bet.stake, bet.value, rules, true);
 
       const target = bet.target ? await tx.prize.findFirst({ where: { AND: [WINNABLE, { id: bet.target, coinValue: bet.value }] } }) : null;
       if (bet.target && (!target || rules.off.includes(bet.target))) throw Errors.validation('Подарок закончился или его цена изменилась. Выберите другой');
@@ -68,7 +69,7 @@ export class UpgradeController {
       const roll = upgradeRoll(saved.seed, bet.key);
       const game: UpgradeGame = {
         id: bet.key, stake: bet.stake, stakeGift, value: bet.value, target: target ? view(target) : undefined,
-        chance, roll, won: roll < chance, hash: bet.hash, seed: saved.seed,
+        chance: displayChance, roll, won: roll < realChance, hash: bet.hash, seed: saved.seed,
       };
       if (game.won && !(target && (await this.give(tx, user, target, game)))) {
         if (target) game.paidInStars = true;
@@ -76,11 +77,11 @@ export class UpgradeController {
       }
       saved.seed = newSeed();
       saved.last = game;
-      saved.history = [{ id: game.id, stake: game.stake, value: game.value, chance, won: game.won, stakeGift: stakeGift?.name, target: target?.name }, ...saved.history].slice(0, 20);
+      saved.history = [{ id: game.id, stake: game.stake, value: game.value, chance: displayChance, won: game.won, stakeGift: stakeGift?.name, target: target?.name }, ...saved.history].slice(0, 20);
       await tx.auditEvent.create({
         data: {
           type: game.won ? 'UPGRADE_WIN' : 'UPGRADE_LOSE', userId: user.id,
-          detailsJson: JSON.stringify({ id: game.id, stake: game.stake, stakeItem: bet.gift, value: game.value, target: target?.id, chance, roll, hash: game.hash, paidInStars: game.paidInStars }),
+          detailsJson: JSON.stringify({ id: game.id, stake: game.stake, stakeItem: bet.gift, value: game.value, target: target?.id, chance: displayChance, realChance, roll, hash: game.hash, paidInStars: game.paidInStars }),
         },
       });
     });
@@ -125,7 +126,7 @@ export class UpgradeController {
         const { coins } = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { coins: true } });
         return { saved, coins };
       });
-      const { off, ...rules } = await this.settings.get('upgrade');
+      const { off, realFeePercent: _real, ...rules } = await this.settings.get('upgrade');
       const prizes = await this.db.prize.findMany({ where: WINNABLE, orderBy: [{ coinValue: 'asc' }, { sortOrder: 'asc' }] });
       return { ...rules, coins, gifts: prizes.filter((p) => !off.includes(p.id)).map(view), hash: hashSeed(saved.seed), last: saved.last, history: saved.history };
     });

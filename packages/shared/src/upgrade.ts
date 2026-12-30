@@ -18,8 +18,11 @@ export interface UpgradeRules {
   maxBet: number;
   /** Самый дорогой выигрыш, звёзд. */
   maxWin: number;
-  /** Доля сервиса, %; RTP = 100 − доля. При 10% цель ×2 выпадает в 45% случаев. */
+  /** Доля сервиса, %; RTP = 100 − доля. При 10% цель ×2 выпадает в 45% случаев.
+   *  Это шанс, который видят игроки. */
   feePercent: number;
+  /** Реальный шанс на сервере (доля сервиса). Если не задан — совпадает с feePercent. */
+  realFeePercent?: number;
   /** Границы шанса, %: дороже цель поставить нельзя, дешевле — шанс не растёт. */
   minChance: number;
   maxChance: number;
@@ -85,10 +88,11 @@ function oddsProbability(mult: number, odds: UpgradeOdds[]): number {
 const fine = (v: number) => Math.floor(v * 10_000 + 1e-6) / 10_000;
 
 /** Шанс в сотых долях процента; 0 — такую цель выбрать нельзя. */
-export function upgradeChance(stake: number, value: number, r: UpgradeLimits): number {
+export function upgradeChance(stake: number, value: number, r: UpgradeLimits, real = false): number {
   if (!(stake > 0) || value <= stake || value > r.maxWin) return 0;
   if (r.byOdds) return Math.min(UPGRADE_SCALE, fine(oddsProbability((value * 100) / stake, r.odds) * UPGRADE_SCALE));
-  const chance = fine((stake * (100 - r.feePercent) * (UPGRADE_SCALE / 100)) / value);
+  const fee = real && r.realFeePercent != null ? r.realFeePercent : r.feePercent;
+  const chance = fine((stake * (100 - fee) * (UPGRADE_SCALE / 100)) / value);
   return chance < fine(r.minChance * 100) ? 0 : Math.min(chance, fine(r.maxChance * 100));
 }
 
@@ -123,6 +127,7 @@ export function upgradeRulesError(r: UpgradeRules): string | null {
   if (!whole(r.minBet) || !whole(r.maxBet) || r.maxBet < r.minBet || r.maxBet > 1_000_000) return 'Ставки: целые числа, минимум от 1, максимум не меньше минимума и не больше 1 000 000';
   if (!whole(r.maxWin) || r.maxWin <= r.minBet || r.maxWin > 10_000_000) return 'Самый большой выигрыш: целое число больше минимальной ставки и не больше 10 000 000';
   if (!(r.feePercent >= 0 && r.feePercent <= 99)) return 'RTP: от 1 до 100%';
+  if (r.realFeePercent != null && !(r.realFeePercent >= 0 && r.realFeePercent <= 99)) return 'Реальный RTP: от 1 до 100%';
   if (!(r.minChance >= 0.0001 && r.maxChance <= 100 && r.minChance < r.maxChance)) return 'Шанс: от 0,0001 до 100%, минимальный меньше максимального';
   if (typeof r.byOdds !== 'boolean' || !Array.isArray(r.odds) || r.odds.length > 50) return 'В таблице шансов не больше 50 строк';
   if (r.byOdds && !r.odds.length) return 'Добавьте в таблицу хотя бы один множитель';

@@ -18,10 +18,14 @@ export interface MinesRules {
   /** Сколько мин может выбрать игрок. */
   minMines: number;
   maxMines: number;
-  /** Общий RTP, %. */
+  /** Общий RTP, %. Это RTP, который видят игроки (множители). */
   rtp: number;
+  /** Реальный RTP на сервере. Если не задан — совпадает с rtp. */
+  realRtp?: number;
   /** Свой RTP для отдельных чисел мин; остальные берут общий. */
   rtps: { mines: number; rtp: number }[];
+  /** Свой реальный RTP для отдельных чисел мин. */
+  realRtps?: { mines: number; rtp: number }[];
 }
 
 export interface MinesGame {
@@ -52,7 +56,13 @@ export interface MinesState extends Omit<MinesRules, 'rtp' | 'rtps'> {
   history: { id: string; mines: number; opened: number; amount: number; payout: number; stake?: string }[];
 }
 
-export const minesRtp = (mines: number, r: Pick<MinesRules, 'rtp' | 'rtps'>) => r.rtps.find((x) => x.mines === mines)?.rtp ?? r.rtp;
+export const minesRtp = (mines: number, r: Pick<MinesRules, 'rtp' | 'rtps' | 'realRtp' | 'realRtps'>, real = false) => {
+  if (real) {
+    const v = r.realRtps?.find((x) => x.mines === mines)?.rtp ?? r.realRtp;
+    if (v != null) return v;
+  }
+  return r.rtps.find((x) => x.mines === mines)?.rtp ?? r.rtp;
+};
 
 /** Вероятность открыть столько клеток подряд и не задеть мину. */
 export function minesSurvive(mines: number, opened: number): number {
@@ -77,6 +87,7 @@ export function minesRulesError(r: MinesRules): string | null {
   // Ниже 5% партия с одной миной не окупилась бы даже на полностью открытом поле.
   const ok = (v: unknown) => typeof v === 'number' && v >= 5 && v <= 1000;
   if (!ok(r.rtp)) return 'RTP: от 5 до 1000%';
+  if (r.realRtp != null && !ok(r.realRtp)) return 'Реальный RTP: от 5 до 1000%';
   if (!Array.isArray(r.rtps) || r.rtps.length > MINES_MAX) return 'Неверная таблица RTP';
   for (const x of r.rtps) {
     if (!whole(x?.mines) || x.mines > MINES_MAX) return `Мин в таблице: от 1 до ${MINES_MAX}`;

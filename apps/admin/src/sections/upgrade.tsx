@@ -116,7 +116,8 @@ export function Upgrade() {
         ) : (
           <>
             <div className="grid-2">
-              <NumberInput label="RTP, %" value={Number.isNaN(v.feePercent) ? null : Math.round((100 - v.feePercent) * 100) / 100} min={1} step={0.5} hint={Number.isNaN(v.feePercent) ? undefined : `Вам в среднем остаётся ${one(v.feePercent)} с каждой ставки`} onChange={(n) => set('feePercent', n === null ? NaN : Math.round((100 - n) * 100) / 100)} />
+              <NumberInput label="Показываемый RTP, %" value={Number.isNaN(v.feePercent) ? null : Math.round((100 - v.feePercent) * 100) / 100} min={1} step={0.5} hint={Number.isNaN(v.feePercent) ? undefined : `Игроки видят этот шанс. Вам остаётся ${one(v.feePercent)}`} onChange={(n) => set('feePercent', n === null ? NaN : Math.round((100 - n) * 100) / 100)} />
+              <NumberInput label="Реальный RTP, %" value={v.realFeePercent == null || Number.isNaN(v.realFeePercent) ? null : Math.round((100 - v.realFeePercent) * 100) / 100} min={1} step={0.5} hint="По этому шансу реально выигрывает на сервере. Если пусто — как показываемый" onChange={(n) => set('realFeePercent', n === null ? undefined : Math.round((100 - n) * 100) / 100)} />
               {num('maxChance', 'Самый высокий шанс, %', undefined, 1)}
               {num('minChance', 'Самый низкий шанс, %', 'Цели с меньшим шансом недоступны', 0.1)}
             </div>

@@ -26,7 +26,7 @@ const Start = z.object({
 const Open = z.object({ id, cell: z.number().int().min(0).max(MINES_CELLS - 1) });
 const Cash = z.object({ id });
 
-type Game = MinesGame & Required<Pick<MinesGame, 'field' | 'seed'>> & { key: string };
+type Game = MinesGame & Required<Pick<MinesGame, 'field' | 'seed'>> & { key: string; realRtp?: number };
 type Saved = { game: Game | null; history: MinesState['history'] };
 type Tx = Prisma.TransactionClient;
 
@@ -56,13 +56,14 @@ export class MinesController {
       if (!rules.enabled) throw Errors.validation('Игра временно выключена');
       if (bet.mines < rules.minMines || bet.mines > rules.maxMines) throw Errors.validation(`Мин на поле: от ${rules.minMines} до ${rules.maxMines}`);
       if (bet.amount < rules.minBet || bet.amount > rules.maxBet) throw Errors.validation(`Ставка от ${rules.minBet} до ${rules.maxBet} звёзд`);
-      const rtp = minesRtp(bet.mines, rules);
-      if (bet.rtp !== rtp || bet.maxWin !== rules.maxWin) throw Errors.validation('Множители обновились. Проверьте ставку');
+      const displayRtp = minesRtp(bet.mines, rules);
+      if (bet.rtp !== displayRtp || bet.maxWin !== rules.maxWin) throw Errors.validation('Множители обновились. Проверьте ставку');
+      const realRtp = minesRtp(bet.mines, rules, true);
       const stake = await this.take(tx, user, bet.amount, bet.gift);
       const seed = newSeed();
       const field = minesField(bet.mines);
       saved.game = {
-        id: randomUUID(), key: bet.key, mines: bet.mines, amount: bet.amount, rtp, maxWin: rules.maxWin,
+        id: randomUUID(), key: bet.key, mines: bet.mines, amount: bet.amount, rtp: displayRtp, realRtp, maxWin: rules.maxWin,
         opened: [], status: 'ACTIVE', payout: 0, stake, field, seed, hash: hashSeed(minesCommit(field, seed)),
       };
       await this.audit(tx, user, 'MINES_BET', saved.game);
@@ -81,7 +82,7 @@ export class MinesController {
       if (game.field.includes(cell)) {
         game.status = 'LOST';
         await this.finish(tx, user, saved, game);
-      } else if (game.opened.length === MINES_CELLS - game.mines || minesPayout(game, game.opened.length) >= game.maxWin) {
+      } else if (game.opened.length === MINES_CELLS - game.mines || minesPayout({ ...game, rtp: game.realRtp ?? game.rtp }, game.opened.length) >= game.maxWin) {
         await this.pay(tx, user, saved, game);
       }
     });
@@ -94,7 +95,7 @@ export class MinesController {
     return this.change(user, async (tx, saved) => {
       const game = this.current(saved, id);
       if (game.status !== 'ACTIVE') return;
-      if (minesPayout(game, game.opened.length) <= game.amount) throw Errors.validation('Откройте ещё клетку: выигрыш пока не больше ставки');
+      if (minesPayout({ ...game, rtp: game.realRtp ?? game.rtp }, game.opened.length) <= game.amount) throw Errors.validation('Откройте ещё клетку: выигрыш пока не больше ставки');
       await this.pay(tx, user, saved, game);
     });
   }
@@ -106,7 +107,7 @@ export class MinesController {
 
   private async pay(tx: Tx, user: User, saved: Saved, game: Game) {
     game.status = 'WON';
-    game.payout = minesPayout(game, game.opened.length);
+    game.payout = minesPayout({ ...game, rtp: game.realRtp ?? game.rtp }, game.opened.length);
     await tx.user.update({ where: { id: user.id }, data: { coins: { increment: game.payout } } });
     await this.finish(tx, user, saved, game);
   }
@@ -157,13 +158,14 @@ export class MinesController {
 
   private async view({ game, history }: Saved, coins: number): Promise<MinesState> {
     const rules = await this.settings.get('mines');
-    return { ...rules, rtps: Array.from({ length: MINES_MAX }, (_, i) => minesRtp(i + 1, rules)), coins, history, game: game && publicGame(game) };
+    const { realRtp: _r, realRtps: _rs, ...publicRules } = rules;
+    return { ...publicRules, rtps: Array.from({ length: MINES_MAX }, (_, i) => minesRtp(i + 1, rules)), coins, history, game: game && publicGame(game) };
   }
 }
 
 const rowKey = (user: User) => `mines.v1.${user.id}`;
 
 /** Пока партия идёт, мины и ключ не покидают сервер. */
-function publicGame({ key: _key, seed, field, ...game }: Game): MinesGame {
+function publicGame({ key: _key, seed, field, realRtp: _real, ...game }: Game & { realRtp?: number }): MinesGame {
   return game.status === 'ACTIVE' ? game : { ...game, seed, field };
 }

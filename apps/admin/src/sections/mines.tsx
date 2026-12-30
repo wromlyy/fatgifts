@@ -53,7 +53,8 @@ export function Mines() {
 
       <Card title="Шансы и RTP">
         <p className="muted">RTP — сколько процентов от всех ставок в среднем возвращается игрокам. Остальное ваше. Чем ниже RTP, тем меньше множители. Игроки цифру RTP не видят. Шанс самой мины не меняется: 3 мины на 25 клеток это всегда 3 из 25, поле честное.</p>
-        <div className="grid-2">{num('rtp', 'Общий RTP, %', Number.isNaN(v.rtp) ? undefined : v.rtp <= 100 ? `Вам в среднем остаётся ${one(100 - v.rtp)} с каждой ставки` : 'Больше 100%: вы в минусе', 0.5)}</div>
+        <div className="grid-2">{num('rtp', 'Показываемый RTP, %', Number.isNaN(v.rtp) ? undefined : v.rtp <= 100 ? `Игроки видят эти множители. Вам остаётся ${one(100 - v.rtp)}` : 'Больше 100%', 0.5)}</div>
+        <div className="grid-2"><NumberInput label="Реальный RTP, %" value={v.realRtp == null || Number.isNaN(v.realRtp) ? null : v.realRtp} min={5} step={0.5} hint="По этому RTP реально считаются выплаты. Если пусто — как показываемый" onChange={(n) => set('realRtp', n ?? undefined)} /></div>
         <p><b>Свой RTP на число мин</b></p>
         <p className="muted">Пустое поле берёт общий RTP. Пример: на 3 мины 95%, чтобы заходили новички, на 24 мины 70%.</p>
         <div className="mines-rtps">
