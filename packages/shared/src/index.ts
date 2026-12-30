@@ -20,4 +20,5 @@ export * from './giveaway-link.js';
 export * from './arena.js';
 export * from './road.js';
 export * from './upgrade.js';
+export * from './mines.js';
 export * from './topup.js';

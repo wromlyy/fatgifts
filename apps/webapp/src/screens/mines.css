@@ -1,0 +1,55 @@
+/* Поле «Мин» */
+.mines-board { position:relative; width:min(100%,36.5svh,400px); margin:0 auto; padding:8px; border-radius:30px; background:var(--card2); box-shadow:0 0 0 5px #fff,0 12px 22px #0003 }
+.mines-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:6px }
+.mines-cell { position:relative; display:grid; place-items:center; aspect-ratio:1; min-width:0; padding:0; border:0; border-radius:26%; cursor:pointer; background:linear-gradient(var(--a),var(--b)); box-shadow:inset 0 2px 0 #ffffff70,inset 0 -4px 0 #00000038 }
+.mines-cell:disabled { cursor:default }
+.mines-cell:not(.face)::before { content:''; width:26%; aspect-ratio:1; border-radius:50%; background:#ffffff40 }
+.mines-cell:not(:disabled):active { transform:scale(.92) }
+.mines-cell.wait::before { animation:mines-wait .5s ease-in-out infinite alternate }
+.mines-cell.face { background:var(--c); box-shadow:inset 0 3px 0 #00000040 }
+.mines-cell img { width:86%; height:86%; object-fit:contain; opacity:.4 }
+.mines-cell.mine-open { background:var(--soft); box-shadow:inset 0 -3px 0 #00000026 }
+.mines-cell.mine-open img { opacity:1; animation:mines-pop .32s cubic-bezier(.3,1.7,.5,1) }
+.mines-cell.hit { background:#ff4a4a; box-shadow:0 0 0 3px #fff }
+.mines-board.boom { animation:mines-shake .4s }
+@keyframes mines-pop { from { scale:.3 } }
+@keyframes mines-wait { to { transform:scale(1.7) } }
+@keyframes mines-shake { 20%,60% { transform:translateX(-7px) } 40%,80% { transform:translateX(7px) } }
+
+.mines-end { position:absolute; left:50%; top:50%; z-index:2; display:grid; justify-items:center; min-width:150px; padding:14px 22px 16px; transform:translate(-50%,-50%); border-radius:26px; background:#fff; color:#1d2547; font-family:var(--fat); letter-spacing:-.04em; box-shadow:0 10px 26px #0006; pointer-events:none; white-space:nowrap; animation:mines-end 2.6s .2s both }
+.mines-end b { font-size:36px; font-weight:900; line-height:1.05 }
+.mines-end span { font-size:19px; font-weight:800 }
+.mines-end.win span { color:#0a8a4b }
+.mines-end.lose b { color:#d9203a }
+/* Итог показался и ушёл: под ним видно всё поле, сам результат остаётся строкой под кнопкой */
+@keyframes mines-end { 0% { opacity:0; transform:translate(-50%,-50%) scale(.6) } 9% { transform:translate(-50%,-50%) scale(1.06) } 14%,86% { opacity:1; transform:translate(-50%,-50%) } 100% { opacity:0; transform:translate(-50%,-50%) scale(.9) } }
+
+.mines-ladder { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; margin-top:16px }
+.mines-ladder span { display:grid; justify-items:center; min-width:0; padding:5px 2px 6px; border-radius:14px; background:var(--section); line-height:1.15 }
+.mines-ladder small { font-size:12px; opacity:.75 }
+.mines-ladder b { font-family:var(--fat); font-size:14px; font-weight:800; letter-spacing:-.04em }
+.mines-ladder .done { background:#fff; color:var(--card) }
+.mines-ladder .next { box-shadow:inset 0 0 0 2px #ffd021 }
+
+.mines-set { display:grid; grid-template-columns:1fr 1.15fr; gap:8px; margin:10px 0 8px }
+.mines-stake,.mines-count { min-width:0; min-height:60px; border:0; border-radius:20px; background:var(--section) }
+.mines-stake { padding:6px 14px; text-align:left }
+.mines-set small { display:block; font-size:12px; opacity:.8 }
+.mines-set b { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--fat); font-size:20px; font-weight:800; line-height:1.2; letter-spacing:-.03em }
+.mines-stake span { display:flex; align-items:center; gap:6px; min-width:0; height:30px }
+.mines-count { display:flex; align-items:center; justify-content:space-between; padding:0 7px }
+.mines-count span { text-align:center }
+.mines-count span b { display:block }
+.mines-count button { display:grid; place-items:center; width:46px; height:46px; border:0; border-radius:16px; background:#fff; color:var(--card) }
+.mines-count button:disabled { opacity:.45 }
+.mines-info { display:flex; align-items:center; gap:14px; min-height:60px; margin:10px 0 0; padding:0 10px 0 16px; border-radius:20px; background:var(--section); font-family:var(--fat); font-size:16px; font-weight:800; letter-spacing:-.03em }
+.mines-info span { display:flex; align-items:center; gap:6px; min-width:0 }
+.mines-info .btn { flex:none; width:auto; margin-left:auto; min-height:44px; padding:0 16px 3px }
+
+@media (max-width:899px) { :root[data-season] .mines-board { width:min(100%,31svh) } }
+@media (max-width:359px) { .mines-info { gap:8px; font-size:14px } .mines-count button { width:44px; height:44px } }
+@media (min-width:900px) {
+  .mines-board { width:min(100%,62svh,520px) }
+  .mines-cell:not(:disabled):hover { filter:brightness(1.12) }
+}
+@media (prefers-reduced-motion:reduce) { .mines-cell img,.mines-board.boom,.mines-cell.wait::before { animation:none } }

@@ -3,7 +3,7 @@
  * Никаких реальных данных и платежей. В интерфейсе показывается метка «Демо».
  * Структуры совпадают с DTO из @fw/shared.
  */
-import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, DEFAULT_SETTINGS, ROAD_LEVELS, roadPayout, roadPrizes, upgradeChance, upgradeProblem, type ArenaState, type UpgradeGame, type UpgradeState, type RoadGift, type RoadLevel, type RoadState, type TopupMethods } from '@fw/shared';
+import { arenaWinner, arenaPayout, THROW_MS, RESULT_MS, DEFAULT_SETTINGS, ROAD_LEVELS, roadPayout, roadPrizes, upgradeChance, upgradeProblem, MINES_CELLS, MINES_MAX, minesPayout, minesRtp, type MinesGame, type MinesState, type ArenaState, type UpgradeGame, type UpgradeState, type RoadGift, type RoadLevel, type RoadState, type TopupMethods } from '@fw/shared';
 import type {
   ChannelGateDto,
   FeedItemDto,
@@ -213,6 +213,8 @@ export async function demoFetch<T>(method: string, path: string, body?: unknown)
     case 'POST /arena/bet': return out(demoArena(b));
     case 'GET /payments/methods':
       return out({ providers: ['xrocket', 'wallet'], usdPerStar: 0.015, gramBonusPercent: 5, minStars: 50, maxStars: 10_000, coinsPerStar: 1 } satisfies TopupMethods);
+    case 'GET /mines': return out(minesView());
+    case 'POST /mines/start': case 'POST /mines/open': case 'POST /mines/cash': return out(demoMines(path.split('/').pop()!, body as Record<string, unknown>));
     case 'GET /upgrade': return out(upgradeView());
     case 'POST /upgrade/play': return out(demoUpgrade(body as Record<string, unknown>));
     case 'GET /road': return out(roadView());
@@ -463,4 +465,38 @@ function demoUpgrade(b: Record<string, unknown>) {
   upgrade.last = game;
   upgrade.history = [{ id, stake, value, chance, won: game.won, stakeGift: stakeGift?.name, target: target?.name }, ...upgrade.history].slice(0, 20);
   return upgradeView();
+}
+
+const mines: { game: (MinesGame & { field: number[] }) | null; history: MinesState['history'] } = { game: null, history: [] };
+const minesView = (): MinesState => {
+  const rules = DEFAULT_SETTINGS.mines;
+  const game = mines.game && (mines.game.status === 'ACTIVE' ? { ...mines.game, field: undefined } : mines.game);
+  return structuredClone({ ...rules, rtps: Array.from({ length: MINES_MAX }, (_, i) => minesRtp(i + 1, rules)), coins: state.coins, history: mines.history, game });
+};
+function demoMines(action: string, b: Record<string, unknown>) {
+  const rules = DEFAULT_SETTINGS.mines;
+  if (action === 'start') {
+    const amount = Number(b.amount);
+    const i = b.gift ? state.inventory.findIndex((x) => x.id === b.gift && x.status === 'OWNED' && x.prize.coinValue === amount) : -1;
+    if (b.gift ? i < 0 : state.coins < amount) throw new ApiError(400, 'VALIDATION', 'Ставка недоступна');
+    const stake = b.gift ? roadGift(state.inventory.splice(i, 1)[0].prize) : undefined;
+    if (!stake) state.coins -= amount;
+    const field = Array.from({ length: MINES_CELLS }, (_, c) => [Math.random(), c]).sort((x, y) => x[0] - y[0]).slice(0, Number(b.mines)).map((x) => x[1]);
+    mines.game = { id: String(b.key), mines: Number(b.mines), amount, rtp: minesRtp(Number(b.mines), rules), maxWin: rules.maxWin, opened: [], status: 'ACTIVE', payout: 0, stake, field, seed: 'демо', hash: 'демо' };
+    return minesView();
+  }
+  const g = mines.game;
+  if (!g || g.status !== 'ACTIVE') return minesView();
+  if (action === 'open') {
+    g.opened.push(Number(b.cell));
+    if (g.field.includes(Number(b.cell))) g.status = 'LOST';
+  }
+  const payout = minesPayout(g, g.opened.length);
+  if (g.status === 'ACTIVE' && (action === 'cash' || g.opened.length === MINES_CELLS - g.mines || payout >= g.maxWin)) {
+    g.status = 'WON';
+    g.payout = payout;
+    state.coins += payout;
+  }
+  if (g.status !== 'ACTIVE') mines.history = [{ id: g.id, mines: g.mines, opened: g.opened.length - (g.status === 'LOST' ? 1 : 0), amount: g.amount, payout: g.payout, stake: g.stake?.name }, ...mines.history].slice(0, 20);
+  return minesView();
 }

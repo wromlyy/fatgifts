@@ -11,6 +11,7 @@ import { PrizeImage, ScreenHeader, StarIcon, backdropVars } from '../ui/common';
 import { GlassModal, GlassSheet } from '../ui/glass';
 import { GoldBurst } from '../ui/motion';
 import { WheelDecor } from '../ui/Season';
+import { GiftCard, StakeSheet, giftPrize } from './StakeSheet';
 import './upgrade.css';
 
 const queryKey = ['upgrade'];
@@ -33,8 +34,6 @@ const fromSlider = (v: number, { min, max }: { min: number; max: number }) => {
   const step = raw < 300 ? 5 : raw < 1000 ? 10 : raw < 3000 ? 50 : 100;
   return Math.max(min, Math.min(max, v >= 1000 ? max : v <= 0 ? min : Math.round(raw / step) * step));
 };
-
-const giftPrize = (g: RoadGift) => ({ name: g.name, imageUrl: g.imageUrl, slug: g.slug, type: 'REAL' });
 
 export function UpgradeScreen() {
   const query = useQuery({ queryKey, queryFn: () => get<UpgradeState>('/upgrade'), staleTime: 0, gcTime: 0, refetchOnWindowFocus: false });
@@ -221,27 +220,10 @@ export function UpgradeScreen() {
         </div>
       </div>
 
-      <GlassSheet title="Что ставите" open={sheet === 'stake'} onClose={() => setSheet(null)}>
-        <div className="upg-stars">
-          <label><StarIcon size={24} /><input inputMode="numeric" aria-label="Ставка в звёздах" placeholder={`От ${s.minBet}`} value={amount} onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 7); edit(() => { setItem(''); setAmount(v); }); }} /></label>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => { edit(() => setItem('')); setSheet(null); }}>Готово</button>
-        </div>
-        <div className="upg-quick upg-sums">
-          {[...new Set([s.minBet, 25, 50, 100, Math.min(s.maxBet, coins)])].filter((n) => n >= s.minBet && n <= s.maxBet && (n <= coins || n === s.minBet)).sort((a, b) => a - b).map((n) => (
-            <button key={n} type="button" aria-pressed={!item && Number(amount) === n} onClick={() => edit(() => { setItem(''); setAmount(String(n)); })}>{n === Math.min(s.maxBet, coins) ? 'Макс' : fmt(n)}</button>
-          ))}
-        </div>
-        <h3 className="upg-h">Или подарок из инвентаря</h3>
-        {items.length ? (
-          <div className="gifts">
-            {items.map((i) => (
-              <GiftCard key={i.id} gift={{ id: i.id, slug: i.prize.slug, name: i.prize.name, imageUrl: i.prize.imageUrl, value: i.prize.coinValue }} active={itemId === i.id} onPick={() => { edit(() => setItem(i.id)); setSheet(null); }} />
-            ))}
-          </div>
-        ) : (
-          <p className="text-muted">Подарков от {fmt(s.minBet)} до {fmt(s.maxBet)} ★ пока нет</p>
-        )}
-      </GlassSheet>
+      <StakeSheet
+        open={sheet === 'stake'} onClose={() => setSheet(null)} min={s.minBet} max={s.maxBet} coins={coins} items={items} itemId={itemId} amount={amount}
+        onAmount={(v) => edit(() => { setItem(''); setAmount(v); })} onItem={(id) => edit(() => setItem(id))}
+      />
 
       <GlassSheet title="Что хотите выиграть" open={sheet === 'target'} onClose={() => setSheet(null)}>
         <p className="upg-hint">Шанс посчитан для ставки {fmt(stake)} ★</p>
@@ -285,17 +267,6 @@ function Tile({ label, gift, price, mult, plus, glow, dim, disabled, onOpen, onC
       </button>
       {onClear && <button type="button" className="upg-x" aria-label={`Убрать ${gift?.name ?? ''}`} disabled={disabled} onClick={onClear}><X size={15} weight="bold" /></button>}
     </div>
-  );
-}
-
-function GiftCard({ gift, tag, active, disabled, onPick }: { gift: RoadGift; tag?: string; active?: boolean; disabled?: boolean; onPick(): void }) {
-  return (
-    <button type="button" className="gcard upg-pick" style={backdropVars(gift.slug)} aria-pressed={active} disabled={disabled} onClick={() => { haptic.tick(); onPick(); }}>
-      <PrizeImage prize={giftPrize(gift)} size={72} />
-      <span className="nm">{gift.name}</span>
-      <span className="price"><StarIcon size={15} />{fmt(gift.value)}</span>
-      {tag && <span className="upg-tag">{tag}</span>}
-    </button>
   );
 }
 

@@ -1,11 +1,12 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { ROAD_LEVEL_IDS, roadTableError, upgradeProblem, upgradeRulesError, type UpgradeRules, buildDropTable, DEFAULT_SETTINGS, isSafeColor, seasonOf, GameSettings, PPM_TOTAL, SETTINGS_SECTIONS, SettingsSection, simulate, assertOneOf, PrizeType } from '@fw/shared';
+import { ROAD_LEVEL_IDS, roadTableError, upgradeProblem, upgradeRulesError, type UpgradeRules, minesRulesError, type MinesRules, buildDropTable, DEFAULT_SETTINGS, isSafeColor, seasonOf, GameSettings, PPM_TOTAL, SETTINGS_SECTIONS, SettingsSection, simulate, assertOneOf, PrizeType } from '@fw/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminGuard, AdminPrincipal, Critical, CurrentAdmin, RequirePerm } from './admin-auth';
 import { AuditService } from '../common/audit.service';
 import { SettingsService } from '../settings/settings.service';
+import { simulateMines } from '../game/mines-fair';
 import { simulateUpgrade } from '../game/upgrade-fair';
 import { WheelService } from '../game/wheel.service';
 import { CampaignsService } from '../game/campaigns.service';
@@ -486,12 +487,26 @@ export class AdminGameController {
     const all = { ...DEFAULT_SETTINGS.upgrade, ...rules } as UpgradeRules;
     const wrong = upgradeRulesError(all);
     if (wrong) throw Errors.validation(wrong);
-    const rows = [];
+    const rows: { stake: number; value: number; chance: number; won: number; problem?: string }[] = [];
     for (const value of values) {
       const problem = upgradeProblem(stake, value, all);
       rows.push(problem ? { stake, value, chance: 0, won: 0, problem } : await simulateUpgrade(stake, value, all, count));
     }
     return { count, rows };
+  }
+
+  /** Проверка «Мин»: сколько партий доходит до каждого шага, на присланных правилах. */
+  @Post('mines/simulate')
+  @RequirePerm('settings.edit')
+  async simulateMines(@Body() body: unknown) {
+    const { rules, mines, amount, count } = z
+      .object({ rules: z.record(z.unknown()), mines: z.number().int().min(1).max(24), amount: z.number().int().positive(), count: z.number().int().min(1).max(100_000) })
+      .parse(body);
+    const all = { ...DEFAULT_SETTINGS.mines, ...rules } as MinesRules;
+    const wrong = minesRulesError(all);
+    if (wrong) throw Errors.validation(wrong);
+    if (amount < all.minBet || amount > all.maxBet) throw Errors.validation(`Ставка от ${all.minBet} до ${all.maxBet} звёзд`);
+    return { count, amount, mines, rows: await simulateMines(mines, amount, all, count) };
   }
 
   @Put('settings/:section')
@@ -519,6 +534,10 @@ export class AdminGameController {
     }
     if (s === 'upgrade') {
       const wrong = upgradeRulesError({ ...(await this.settings.get('upgrade')), ...clean });
+      if (wrong) throw Errors.validation(wrong);
+    }
+    if (s === 'mines') {
+      const wrong = minesRulesError({ ...(await this.settings.get('mines')), ...clean });
       if (wrong) throw Errors.validation(wrong);
     }
     if (s === 'crypto') {

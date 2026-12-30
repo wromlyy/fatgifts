@@ -384,3 +384,9 @@ dialog.modal, dialog.modal:focus, dialog.modal:focus-visible { outline: none !im
   .upg-odds > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 44px; }
   .upg-odds span { grid-row: 2; grid-column: 1 / -1; margin: -2px 0 6px; }
 }
+
+/* «Мины»: RTP по числу мин */
+.mines-rtps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 12px 0; }
+.mines-rtps label { display: grid; grid-template-columns: 1fr 72px; align-items: center; gap: 4px 8px; padding: 8px 10px; border-radius: 12px; background: #2c2c2e; font-size: 14px; }
+.mines-rtps input { width: 100%; min-width: 0; min-height: 40px; }
+.mines-rtps small { grid-column: 1 / -1; }

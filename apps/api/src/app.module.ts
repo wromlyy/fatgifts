@@ -1,5 +1,6 @@
 import { ArenaController } from './api/arena.controller';
 import { RoadController } from './api/road.controller';
+import { MinesController } from './api/mines.controller';
 import { UpgradeController } from './api/upgrade.controller';
 import { Global, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
@@ -71,7 +72,7 @@ import { WelcomeService } from './bot/welcome.service';
 @Global()
 @Module({
   imports: [PrismaModule],
-  controllers: [ArenaController, RoadController, UpgradeController, HealthController, WebhookController, AuthController, GameController, PublicController, AdminAuthController, AdminCoreController, AdminGameController, AdminOpsController, AdminGiveawaysController, GiveawaysController, GiftShopController, AdminGiftShopController, AdminIpController],
+  controllers: [ArenaController, RoadController, UpgradeController, MinesController, HealthController, WebhookController, AuthController, GameController, PublicController, AdminAuthController, AdminCoreController, AdminGameController, AdminOpsController, AdminGiveawaysController, GiveawaysController, GiftShopController, AdminGiftShopController, AdminIpController],
   providers: [
     LifecycleService, KvService, EventsService, AuditService, SettingsService, TelegramService, CampaignsService, PlayerService,
     WheelService, SpinService, InventoryService, ReferralsService, TasksService, FeedService, CaptchaService, ChannelsService,
